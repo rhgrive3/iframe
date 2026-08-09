@@ -1,0 +1,30 @@
+name: __tmp_gb_zip
+on:
+  push:
+    branches: [main]
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - name: Extract and analyze
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/gb
+          unzip -q ECCB04FD-1B0D-48F6-A560-614EEDDB5E59.zip -d /tmp/gb
+          find /tmp/gb -type f -printf '%p\t%s\n' | sort > /tmp/files.txt
+          grep -R -a -n -E 'pop-c-a-i|captcha|CAPTCHA|画像認証|認証画面|google\.com' /tmp/gb 2>/dev/null > /tmp/captcha.txt || true
+          grep -R -a -n -E 'setTimeout|setInterval|clearTimeout|clearInterval|Date\.now|performance\.now|expires|expire|expiration|timeout|timer|ttl|3600000|1800000|900000|600000|300000|180000|120000|60000|30000' /tmp/gb 2>/dev/null > /tmp/timer.txt || true
+          cat /tmp/files.txt
+          echo '=== CAPTCHA ==='
+          head -n 2000 /tmp/captcha.txt
+          echo '=== TIMER ==='
+          head -n 4000 /tmp/timer.txt
+          tar -czf /tmp/gb-analysis.tgz /tmp/files.txt /tmp/captcha.txt /tmp/timer.txt
+      - name: Upload analysis
+        uses: actions/upload-artifact@v4
+        with:
+          name: __tmp_gb_analysis
+          path: /tmp/gb-analysis.tgz
