@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - tmp/analyze-granblue-captcha
+  pull_request:
+    branches:
+      - main
 
 jobs:
   analyze:
