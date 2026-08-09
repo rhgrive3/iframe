@@ -1,0 +1,49 @@
+name: Temporary Granblue CAPTCHA analysis
+
+on:
+  push:
+    branches:
+      - tmp/analyze-granblue-captcha
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Analyze ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP='ECCB04FD-1B0D-48F6-A560-614EEDDB5E59.zip'
+          mkdir -p /tmp/gb
+          unzip -q "$ZIP" -d /tmp/gb
+          echo '=== FILES ==='
+          find /tmp/gb -type f -printf '%p %s bytes\n' | sort
+          echo '=== CAPTCHA / AUTH KEYWORD HITS ==='
+          grep -R -a -n -E 'pop-c-a-i|captcha|CAPTCHA|画像認証|認証画面|auth|Auth|authentication|google\.com' /tmp/gb 2>/dev/null | head -n 1000 || true
+          echo '=== TIMER / EXPIRY KEYWORD HITS ==='
+          grep -R -a -n -E 'setTimeout|setInterval|clearTimeout|clearInterval|Date\.now|performance\.now|expires|expire|expiration|timeout|timer|ttl|60000|30000|180000|300000|600000|900000|1800000|3600000' /tmp/gb 2>/dev/null | head -n 2000 || true
+          echo '=== POTENTIAL CAPTCHA CONTEXT SNIPPETS ==='
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root=Path('/tmp/gb')
+          pats=[re.compile(x,re.I) for x in [r'pop-c-a-i',r'captcha',r'画像認証',r'認証画面']]
+          for p in root.rglob('*'):
+              if not p.is_file(): continue
+              try: data=p.read_bytes()
+              except: continue
+              text=data.decode('utf-8','ignore')
+              for pat in pats:
+                  for m in list(pat.finditer(text))[:100]:
+                      a=max(0,m.start()-1200); b=min(len(text),m.end()+1800)
+                      print(f'--- {p} match={m.group(0)} offset={m.start()} ---')
+                      print(text[a:b].replace('\n',' ')[:3200])
+          PY
