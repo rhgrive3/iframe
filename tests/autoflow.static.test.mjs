@@ -257,7 +257,7 @@ test('lightweight execution keeps only error logs and removes continuous overlay
   const logging = source.slice(source.indexOf('function appendLog'), source.indexOf('function renderLogs'));
   assert.ok(logging.includes("if (level !== 'error') return;"));
   assert.ok(source.includes("empty.textContent = 'エラーが発生するとここに記録されます。'"));
-  assert.ok(source.includes('--panel:#12141b'));
+  assert.ok(source.includes('--panel:#0f1013;'));
   assert.ok(!source.includes('backdrop-filter:blur'));
   assert.ok(source.includes('box-shadow:none'));
   const monitor = source.slice(source.indexOf('function monitorFrame'), source.indexOf('async function waitForFrameReady'));
