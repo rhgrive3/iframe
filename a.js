@@ -992,6 +992,17 @@
       .blockTools button:hover:not(:disabled){border-color:var(--line);background:var(--surface);color:var(--text)}
       .blockTools button.toolDelete:hover:not(:disabled){border-color:rgba(255,107,120,.2);background:var(--red-soft);color:#ffb5bc}
       .toolLabel{display:none}
+      .dragHandle{display:flex;align-items:center;justify-content:flex-end;gap:4px;min-width:34px;min-height:36px;padding:0 2px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+      .dragHandle::before{content:'';flex:0 0 auto;width:6px;height:14px;opacity:.55;background:radial-gradient(circle,currentColor 1.1px,transparent 1.3px);background-size:6px 4.6px}
+      #dock.is-running .dragHandle{cursor:default}
+      #dock.is-running .dragHandle::before{display:none}
+      .dragHandle.is-dragging{cursor:grabbing;color:var(--accent)}
+      .dropZone.dropTarget::after{height:3px;transform:translateY(-50%) scaleX(1);background:var(--accent)}
+      .dragGhost{position:fixed;z-index:300;top:0;left:0;max-width:240px;padding:7px 10px;border:1px solid var(--accent);border-radius:var(--radius-sm);background:var(--panel-raised);color:var(--text);font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;box-shadow:0 10px 28px rgba(0,0,0,.5)}
+      .sheetBackdrop{display:none;position:absolute;z-index:40;inset:0;background:rgba(0,0,0,.55)}
+      .sheetBackdrop.active{display:block}
+      .paletteCard.as-sheet{position:absolute;z-index:41;right:0;bottom:0;left:0;max-height:min(80%,680px);margin:0;overflow:auto;overscroll-behavior:contain;border-bottom:0;border-radius:var(--radius-md) var(--radius-md) 0 0;box-shadow:0 -18px 48px rgba(0,0,0,.55)}
+      .paletteCard.as-sheet>summary{position:sticky;top:0;z-index:2;background:var(--panel-raised)}
       .blockCard.just-added{border-color:var(--accent);outline:1px solid rgba(91,140,255,.45);outline-offset:0}
       .addBlockEnd{display:block;width:100%;min-height:44px;margin-top:8px;border:1px dashed var(--line-strong);background:transparent;color:var(--text-soft);font-size:11px}
       .addBlockEnd:hover:not(:disabled){border-color:var(--accent);background:var(--accent-soft);color:var(--text)}
@@ -1076,6 +1087,9 @@
         box-shadow:0 14px 38px rgba(0,0,0,.42);transition:opacity .18s ease,transform .18s ease,visibility .18s
       }
       #toast.show{visibility:visible;transform:translate(-50%,0);opacity:1}
+      #toast.hasAction{display:flex;align-items:center;gap:12px;padding:6px 6px 6px 14px}
+      .toastText{min-width:0}
+      .toastAction{flex:0 0 auto;min-height:36px;padding:0 12px;border-color:rgba(91,140,255,.45);background:var(--accent-soft);color:#e6edff;font-size:11px}
       .logList{display:grid}
       .logEntry{display:grid;grid-template-columns:68px 96px minmax(0,1fr);gap:9px;padding:10px 8px;border-bottom:1px solid rgba(255,255,255,.07);font-size:10.5px;line-height:1.5}
       .logEntry:last-child{border-bottom:0}
@@ -1135,7 +1149,7 @@
       #dock.d-md .blockHead{grid-template-columns:30px auto minmax(0,1fr) 36px}
       #dock.d-md .moreToggle{display:grid}
       #dock.d-md .blockTools{display:none;grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(40px,1fr));gap:4px;margin:2px -2px 0;padding-top:6px;border-top:1px solid var(--line)}
-      #dock.d-md .blockCard.tools-open .blockTools,#dock.d-md .blockCard:not(.collapsed) .blockTools{display:grid}
+      #dock.d-md .blockCard.tools-open>.blockHead>.blockTools,#dock.d-md .blockCard:not(.collapsed)>.blockHead>.blockTools{display:grid}
       #dock.d-md .blockCard:not(.collapsed)>.blockHead>.moreToggle{visibility:hidden}
       #dock.d-md .blockTools button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;width:auto;min-width:0;min-height:46px;height:46px;padding:0 2px}
       #dock.d-md .toolIcon{font-size:14px;line-height:1}
@@ -1496,6 +1510,14 @@
   const urlInput = byId('urlInput');
   const dock = byId('dock');
   const workflowEditor = byId('workflowEditor');
+  const paletteSheetBackdrop = document.createElement('div');
+  paletteSheetBackdrop.className = 'sheetBackdrop';
+  byId('dock').append(paletteSheetBackdrop);
+  paletteSheetBackdrop.addEventListener('click', () => closePaletteSheet({ cancelInsertion: true }));
+  // シートの見出しをタップして閉じた場合も、シート表示と追加先を片付ける。
+  byId('palette').closest('details').addEventListener('toggle', event => {
+    if (!event.currentTarget.open) closePaletteSheet({ cancelInsertion: true });
+  });
   const markerLayer = byId('markerLayer');
   const recordLayer = byId('recordLayer');
   const importFile = byId('importFile');
@@ -1841,13 +1863,26 @@
     ui.status.title = next;
   }
 
-  function toast(message) {
+  // undo: true の通知には「元に戻す」を付け、直前の編集をその場で取り消せるようにする。
+  function toast(message, { undo = false } = {}) {
     clearTimeout(state.toastTimer);
     const next = String(message ?? '');
-    ui.toast.textContent = next;
+    ui.toast.textContent = '';
+    ui.toast.append(element('span', { className: 'toastText', text: next }));
+    const offerUndo = undo && state.workflowUndo.length > 0 && !state.running && !state.legacyRunning;
+    if (offerUndo) {
+      const button = element('button', { className: 'toastAction', text: '元に戻す', type: 'button' });
+      button.addEventListener('click', () => {
+        clearTimeout(state.toastTimer);
+        ui.toast.classList.remove('show');
+        undoWorkflowChange();
+      });
+      ui.toast.append(button);
+    }
+    ui.toast.classList.toggle('hasAction', offerUndo);
     ui.toast.classList.add('show');
     announce(next);
-    state.toastTimer = setTimeout(() => ui.toast.classList.remove('show'), 2200);
+    state.toastTimer = setTimeout(() => ui.toast.classList.remove('show'), offerUndo ? 5000 : 2200);
   }
 
   function createLogRow(log) {
@@ -2825,11 +2860,43 @@
     state.insertion = { list, index };
     ui.insertHint.textContent = `${description}へ追加します。`;
     ui.insertionNotice.classList.add('active');
-    ui.palette.closest('details').open = true;
-    const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
-    ui.palette.scrollIntoView({ behavior, block: 'center' });
-    requestAnimationFrame(() => ui.paletteSearch.focus({ preventScroll: true }));
+    // ライブラリはページ最下部にあるので、そこへスクロールせずパネル内に重ねて開く。
+    // 追加し終えたら閉じ、元の編集位置のまま続けられる。
+    openPaletteSheet();
+    // タッチ端末では検索欄へフォーカスするとキーボードが一覧を覆うので、一覧から選ばせる。
+    if (!window.matchMedia?.('(pointer: coarse)').matches) {
+      requestAnimationFrame(() => ui.paletteSearch.focus({ preventScroll: true }));
+    }
     announce(`追加先を${description}に設定しました`);
+  }
+
+  function paletteCardElement() {
+    return ui.palette.closest('details');
+  }
+
+  function paletteSheetOpen() {
+    return Boolean(paletteCardElement()?.classList.contains('as-sheet'));
+  }
+
+  function openPaletteSheet() {
+    const card = paletteCardElement();
+    if (!card) return;
+    card.open = true;
+    card.classList.add('as-sheet');
+    paletteSheetBackdrop.classList.add('active');
+    const content = card.querySelector('.paletteContent');
+    if (content) content.scrollTop = 0;
+    card.scrollTop = 0;
+  }
+
+  function closePaletteSheet({ cancelInsertion = false } = {}) {
+    const card = paletteCardElement();
+    if (!card?.classList.contains('as-sheet')) return false;
+    card.classList.remove('as-sheet');
+    card.open = false;
+    paletteSheetBackdrop.classList.remove('active');
+    if (cancelInsertion) resetInsertion();
+    return true;
   }
 
   function resetInsertion({ notify = false } = {}) {
@@ -2857,7 +2924,8 @@
     setBlockOpen(block.id, true);
     touchWorkflow();
     renderWorkflowEditor();
-    toast(`「${blockLabel(type)}」を追加しました`);
+    closePaletteSheet();
+    toast(`「${blockLabel(type)}」を追加しました`, { undo: true });
     revealBlock(block.id);
   }
 
@@ -3150,8 +3218,11 @@
     container.append(grid);
   }
 
+  const dropZoneTargets = new WeakMap();
+
   function createDropZone(list, index) {
     const zone = element('div', { className: 'dropZone' });
+    dropZoneTargets.set(zone, { list, index });
     zone.addEventListener('dragover', event => {
       if (!state.dragBlockId) return;
       event.preventDefault();
@@ -3196,6 +3267,119 @@
     return pairs;
   }
 
+  // 番号部分をつかんで並べ替える。ネイティブのドラッグ＆ドロップはタッチ端末で使えないため、
+  // ポインターイベントで指・マウスの両方に対応する。指の横位置が深いほど入れ子の内側へ入る。
+  function startBlockPointerDrag(event, block, card, handle) {
+    if (state.running || dragLock.active || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    if (event.pointerType === 'mouse') event.preventDefault();
+    const pointerId = event.pointerId;
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const threshold = pointerDragThreshold(event);
+    const scroller = shadow.querySelector('.page.active');
+    let dragging = false;
+    let finished = false;
+    let zones = [];
+    let target = null;
+    let ghost = null;
+    let frame = 0;
+    let lastX = startX;
+    let lastY = startY;
+
+    const pickZone = () => {
+      let best = null;
+      let bestScore = Infinity;
+      for (const zone of zones) {
+        const rect = zone.getBoundingClientRect();
+        const dy = Math.abs(lastY - (rect.top + rect.height / 2));
+        const dx = lastX < rect.left ? (rect.left - lastX) * 3 : 0;
+        const score = dy + dx;
+        if (score < bestScore) {
+          best = zone;
+          bestScore = score;
+        }
+      }
+      return best;
+    };
+    const update = () => {
+      if (ghost) ghost.style.transform = `translate(${Math.round(lastX + 14)}px, ${Math.round(lastY - 18)}px)`;
+      const next = pickZone();
+      if (next === target) return;
+      target?.classList.remove('dropTarget');
+      target = next;
+      target?.classList.add('dropTarget');
+    };
+    const autoScroll = () => {
+      frame = requestAnimationFrame(autoScroll);
+      if (!scroller) return;
+      const rect = scroller.getBoundingClientRect();
+      const edge = Math.min(64, rect.height / 4);
+      let delta = 0;
+      if (lastY < rect.top + edge) delta = -Math.ceil((rect.top + edge - lastY) / 4);
+      else if (lastY > rect.bottom - edge) delta = Math.ceil((lastY - (rect.bottom - edge)) / 4);
+      if (!delta) return;
+      const before = scroller.scrollTop;
+      scroller.scrollTop = before + delta;
+      if (scroller.scrollTop !== before) update();
+    };
+    const detach = () => {
+      window.removeEventListener('pointermove', onMove, true);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onCancel, true);
+    };
+    const finish = commit => {
+      if (finished) return;
+      finished = true;
+      detach();
+      cancelAnimationFrame(frame);
+      ghost?.remove();
+      card.classList.remove('dragging');
+      target?.classList.remove('dropTarget');
+      if (dragLock.active && dragLock.owner === handle) releaseDragLock(null, handle);
+      if (!commit || !dragging || !target) return;
+      const destination = dropZoneTargets.get(target);
+      const location = findBlockLocation(block.id);
+      if (!destination || !location) return;
+      const unchanged = destination.list === location.list
+        && (destination.index === location.index || destination.index === location.index + 1);
+      if (unchanged) return;
+      if (moveBlockToList(block.id, destination.list, destination.index)) {
+        toast(`「${blockLabel(block.type)}」を移動しました`, { undo: true });
+        revealBlock(block.id);
+      }
+    };
+    const onMove = moveEvent => {
+      if (moveEvent.pointerId !== pointerId) return;
+      lastX = moveEvent.clientX;
+      lastY = moveEvent.clientY;
+      if (!dragging) {
+        if (Math.hypot(lastX - startX, lastY - startY) < threshold) return;
+        dragging = true;
+        acquireDragLock(moveEvent, handle, () => finish(false));
+        // 折りたたまれたブロックの中の位置は見えないので候補にしない。
+        zones = [...workflowEditor.querySelectorAll('.dropZone')].filter(zone => !card.contains(zone) && zone.getClientRects().length > 0);
+        card.classList.add('dragging');
+        ghost = element('div', { className: 'dragGhost', text: blockLabel(block.type), attrs: { 'aria-hidden': 'true' } });
+        shadow.append(ghost);
+        frame = requestAnimationFrame(autoScroll);
+      }
+      consumeDragEvent(moveEvent);
+      update();
+    };
+    const onUp = upEvent => {
+      if (upEvent.pointerId !== pointerId) return;
+      if (dragging) consumeDragEvent(upEvent);
+      finish(true);
+    };
+    const onCancel = cancelEvent => {
+      if (cancelEvent.pointerId !== pointerId) return;
+      finish(false);
+    };
+    window.addEventListener('pointermove', onMove, true);
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('pointercancel', onCancel, true);
+  }
+
   function focusBlockControl(blockId, action = 'toggle', message = '') {
     requestAnimationFrame(() => {
       const card = blockCardById(blockId);
@@ -3229,7 +3413,7 @@
       card.classList.toggle('collapsed', !isBlockOpen(block.id));
       card.classList.toggle('tools-open', state.toolsOpenId === block.id);
       card.addEventListener('dragstart', event => {
-        if (state.running || !supportsNativeBlockDrag || event.target.closest?.('button,input,select,textarea,label')) return event.preventDefault();
+        if (state.running || !supportsNativeBlockDrag || event.target.closest?.('button,input,select,textarea,label,.dragHandle')) return event.preventDefault();
         state.dragBlockId = block.id;
         card.classList.add('dragging');
         event.dataTransfer.effectAllowed = 'move';
@@ -3270,7 +3454,13 @@
         if (event.target.closest?.('button,input,select,textarea,a')) return;
         collapse.click();
       });
-      const step = element('span', { className: 'blockStep', text: stepLabel, attrs: { 'aria-hidden': 'true' } });
+      const step = element('span', {
+        className: 'blockStep dragHandle',
+        text: stepLabel,
+        title: 'つかんで並べ替え',
+        attrs: { 'aria-hidden': 'true' }
+      });
+      if (!state.running) step.addEventListener('pointerdown', event => startBlockPointerDrag(event, block, card, step));
       const badges = element('div', { className: 'blockBadges' });
       if (validationIssues.length) {
         badges.append(element('span', {
@@ -3313,6 +3503,7 @@
         });
         touchWorkflow();
         renderWorkflowEditor();
+        toast(`「${definition.label}」を複製しました`, { undo: true });
         return copy.id;
       }, { action: 'duplicate', label: '複製' });
       tool('＋', 'このブロックの直後へ追加', () => {
@@ -3328,7 +3519,7 @@
         removeBlockById(block.id);
         touchWorkflow();
         renderWorkflowEditor();
-        toast(`「${definition.label}」を削除しました`);
+        toast(`「${definition.label}」を削除しました`, { undo: true });
         if (focusTarget) focusBlockControl(focusTarget.id, 'toggle');
         else {
           ui.palette.closest('details').open = true;
@@ -10848,6 +11039,7 @@
       }
     }
     if (event.key === 'Escape') {
+      if (closePaletteSheet({ cancelInsertion: true })) return;
       if (state.recording) finishLegacyRecording({ apply: false });
       else stopEverything('Escape');
     }

@@ -13,7 +13,9 @@ test('expand-all / collapse-all is remembered as the default way blocks open', (
 });
 
 test('an opened block shows its labelled tools without an extra tap on narrow panels', () => {
-  assert.ok(source.includes('#dock.d-md .blockCard:not(.collapsed) .blockTools{display:grid}'));
+  // 親を開いても、折りたたまれた子ブロックの操作列まで開かないよう子結合子で絞る
+  assert.ok(source.includes('#dock.d-md .blockCard:not(.collapsed)>.blockHead>.blockTools{display:grid}'));
+  assert.ok(!source.includes('.blockCard:not(.collapsed) .blockTools'));
   for (const label of ['上へ', '下へ', '内側へ', '外側へ', '複製', '後に追加', '子を追加', '削除']) {
     assert.ok(source.includes(`label: '${label}'`), label);
   }
@@ -26,4 +28,30 @@ test('blocks can be added from the end of the flow and the new block is scrolled
   assert.ok(editor.includes("setInsertion(workflow.blocks, workflow.blocks.length, 'フローの末尾')"));
   const add = source.slice(source.indexOf('function addBlockAtInsertion'), source.indexOf('function element('));
   assert.ok(add.includes('revealBlock(block.id);'));
+});
+
+test('blocks can be dragged by their number with a finger, and only into visible slots', () => {
+  const drag = source.slice(source.indexOf('function startBlockPointerDrag'), source.indexOf('function focusBlockControl'));
+  assert.ok(drag.includes("window.addEventListener('pointermove', onMove, true);"));
+  assert.ok(drag.includes('acquireDragLock(moveEvent, handle, () => finish(false));'));
+  assert.ok(drag.includes('zone.getClientRects().length > 0'));
+  assert.ok(drag.includes('moveBlockToList(block.id, destination.list, destination.index)'));
+  assert.ok(source.includes("className: 'blockStep dragHandle'"));
+  assert.ok(source.includes(".dragHandle{display:flex;align-items:center;justify-content:flex-end;gap:4px;min-width:34px;min-height:36px;padding:0 2px;cursor:grab;touch-action:none"));
+});
+
+test('structural edits offer a one-tap undo in the notice', () => {
+  assert.ok(source.includes('function toast(message, { undo = false } = {})'));
+  for (const message of ['を削除しました`, { undo: true }', 'を複製しました`, { undo: true }', 'を追加しました`, { undo: true }', 'を移動しました`, { undo: true }']) {
+    assert.ok(source.includes(message), message);
+  }
+});
+
+test('choosing where to add opens the library over the panel instead of scrolling away', () => {
+  const insertion = source.slice(source.indexOf('function setInsertion'), source.indexOf('function resetInsertion'));
+  assert.ok(insertion.includes('openPaletteSheet();'));
+  assert.ok(!insertion.includes('scrollIntoView'));
+  const add = source.slice(source.indexOf('function addBlockAtInsertion'), source.indexOf('function element('));
+  assert.ok(add.includes('closePaletteSheet();'));
+  assert.ok(source.includes('if (closePaletteSheet({ cancelInsertion: true })) return;'));
 });
