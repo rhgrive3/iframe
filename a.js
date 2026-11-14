@@ -513,6 +513,7 @@
   const WORKFLOW_AUTOSAVE_KEY = '__fullscreen_iframe_autoclicker_workflow_autosave_v1__';
   const WORKFLOW_CHECKPOINT_KEY = '__fullscreen_iframe_autoclicker_workflow_checkpoint_v1__';
   const WORKFLOW_HANDOFF_KEY = '__fullscreen_iframe_autoclicker_workflow_handoff_v1__';
+  const UI_PREFS_KEY = '__fullscreen_iframe_autoclicker_ui_prefs_v1__';
   const WORKFLOW_HANDOFF_SCHEMA_VERSION = 1;
   const WORKFLOW_HANDOFF_TTL_MS = 5 * 60_000;
   const WORKFLOW_HANDOFF_READY_TIMEOUT_MS = 45_000;
@@ -990,6 +991,10 @@
       .blockTools button{position:relative;min-width:34px;width:34px;padding:0;border-color:transparent;background:transparent;color:var(--muted);font-size:12px}
       .blockTools button:hover:not(:disabled){border-color:var(--line);background:var(--surface);color:var(--text)}
       .blockTools button.toolDelete:hover:not(:disabled){border-color:rgba(255,107,120,.2);background:var(--red-soft);color:#ffb5bc}
+      .toolLabel{display:none}
+      .blockCard.just-added{border-color:var(--accent);outline:1px solid rgba(91,140,255,.45);outline-offset:0}
+      .addBlockEnd{display:block;width:100%;min-height:44px;margin-top:8px;border:1px dashed var(--line-strong);background:transparent;color:var(--text-soft);font-size:11px}
+      .addBlockEnd:hover:not(:disabled){border-color:var(--accent);background:var(--accent-soft);color:var(--text)}
       .blockBody{padding:12px 12px 13px 14px;background:var(--panel)}
       .blockBody>.cardTitle{margin:14px 0 8px;padding-top:11px;border-top:1px solid var(--line);font-size:10px;color:var(--text-soft)}
       .blockCard.collapsed .blockHead{border-bottom:0}
@@ -1130,8 +1135,11 @@
       #dock.d-md .blockHead{grid-template-columns:30px auto minmax(0,1fr) 36px}
       #dock.d-md .moreToggle{display:grid}
       #dock.d-md .blockTools{display:none;grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(40px,1fr));gap:4px;margin:2px -2px 0;padding-top:6px;border-top:1px solid var(--line)}
-      #dock.d-md .blockCard.tools-open .blockTools{display:grid}
-      #dock.d-md .blockTools button{width:auto;min-width:0;min-height:40px;height:40px;font-size:14px}
+      #dock.d-md .blockCard.tools-open .blockTools,#dock.d-md .blockCard:not(.collapsed) .blockTools{display:grid}
+      #dock.d-md .blockCard:not(.collapsed)>.blockHead>.moreToggle{visibility:hidden}
+      #dock.d-md .blockTools button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;width:auto;min-width:0;min-height:46px;height:46px;padding:0 2px}
+      #dock.d-md .toolIcon{font-size:14px;line-height:1}
+      #dock.d-md .toolLabel{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:8.5px;font-weight:600;line-height:1.2}
       #dock.d-md #runBar{margin:0 -13px;padding:12px 32px calc(11px + env(safe-area-inset-bottom))}
 
       #dock.d-sm{font-size:12.5px;--field-height:34px;--field-font:13px;--field-pad:6px 9px;--field-gap:4px;--label-font:9.5px}
@@ -1168,12 +1176,7 @@
       #dock.d-sm .blockCard{border-radius:3px}
       #dock.d-sm .blockHead{grid-template-columns:28px auto minmax(0,1fr) 36px;gap:6px;min-height:48px;padding:5px 6px}
       #dock.d-sm .collapseToggle{width:28px;min-height:36px;height:36px}
-      /* The coloured edge already carries the category, so the tag gives its width back to the name. */
-      #dock.d-sm .blockTypeBadge{display:none}
-      #dock.d-sm .blockName{grid-template-columns:minmax(0,1fr) auto}
-      #dock.d-sm .blockName>strong{grid-column:1}
-      #dock.d-sm .blockName small{grid-column:1/-1}
-      #dock.d-sm .blockBadges{grid-column:2}
+      #dock.d-sm .blockTypeBadge{min-height:18px;padding:0 4px;font-size:7.5px}
       #dock.d-sm .blockName strong{font-size:10.5px}
       #dock.d-sm .blockName small{font-size:8.5px}
       #dock.d-sm .blockBody{padding:9px}
@@ -1188,8 +1191,9 @@
       #dock.d-sm #runBar button{min-height:42px;font-size:11px}
       #dock.d-sm .historyActions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
       #dock.d-sm .historyActions::after{display:none}
-      #dock.d-sm .historyActions button{min-width:0;font-size:14px}
-      #dock.d-sm .historyActions .btnLabel{display:none}
+      #dock.d-sm .historyActions button{min-width:0;padding:0 4px;font-size:10px;white-space:nowrap}
+      #dock.d-sm .historyActions .btnLabel{margin-left:3px}
+      #dock.d-xxs .historyActions .btnLabel{display:none}
       #dock.d-sm .logEntry{grid-template-columns:52px 70px minmax(0,1fr);gap:6px;padding:7px 4px;font-size:9.5px}
 
       #dock.d-xs{font-size:11.5px;--field-height:32px;--field-font:12.5px;--field-pad:5px 8px}
@@ -1388,8 +1392,8 @@
             <div class="toolbar compactActions historyActions" role="group" aria-label="編集履歴とブロック表示操作">
               <button id="undoWorkflow" class="ghost" title="元に戻す（Ctrl/⌘ + Z）" aria-label="元に戻す" disabled>↶<span class="btnLabel">元に戻す</span></button>
               <button id="redoWorkflow" class="ghost" title="やり直す（Ctrl/⌘ + Shift + Z）" aria-label="やり直す" disabled>↷<span class="btnLabel">やり直す</span></button>
-              <button id="expandAllBlocks" class="ghost" title="すべて展開" aria-label="すべて展開">⊞<span class="btnLabel">すべて展開</span></button>
-              <button id="collapseAllBlocks" class="ghost" title="すべて折りたたむ" aria-label="すべて折りたたむ">⊟<span class="btnLabel">すべて折りたたむ</span></button>
+              <button id="expandAllBlocks" class="ghost" title="すべて展開" aria-label="すべて展開">⊞<span class="btnLabel">全て展開</span></button>
+              <button id="collapseAllBlocks" class="ghost" title="すべて折りたたむ" aria-label="すべて折りたたむ">⊟<span class="btnLabel">全て閉じる</span></button>
             </div>
             <div id="workflowEditor"></div>
           </article>
@@ -1538,8 +1542,10 @@
     handoffResumeId: null,
     handoffResumeAbandoned: false,
     blockProgress: new Map(),
-    // Blocks render as one-line rows until opened, so a long flow reads as an outline.
-    expanded: new Set(),
+    // 「すべて展開／すべて折りたたむ」で選んだ既定の開き方。個別に開閉したブロックだけを
+    // blockToggles に持ち、既定と逆の状態として扱う。既定は再読込後も保持する。
+    blocksOpenByDefault: readUiPrefs().blocksOpenByDefault === true,
+    blockToggles: new Set(),
     toolsOpenId: null,
     frameUrlTrail: [],
     legacy: null,
@@ -2468,7 +2474,7 @@
     try {
       state.workflows = migrateWorkflowStore(deepClone(snapshot));
       state.selectedWorkflowId = state.workflows.currentId;
-      state.expanded.clear();
+      state.blockToggles.clear();
       resetInsertion();
       clearWorkflowError({ restoreFocus: false });
       invalidateWorkflowValidation();
@@ -2547,7 +2553,7 @@
       state.workflows = migrateWorkflowStore(restoreTarget);
       state.selectedWorkflowId = state.workflows.currentId;
     });
-    state.expanded.clear();
+    state.blockToggles.clear();
     resetInsertion();
     const saved = saveWorkflowStore({ immediate: true });
     renderWorkflowSelect();
@@ -2588,7 +2594,7 @@
       state.selectedWorkflowId = state.workflows.currentId;
       state.workflowUndo.length = 0;
       state.workflowRedo.length = 0;
-      state.expanded.clear();
+      state.blockToggles.clear();
       resetInsertion();
       invalidateWorkflowValidation();
       state.workflowStorageUpdatedAt = finite(incoming.updatedAt, Date.now());
@@ -2692,14 +2698,46 @@
     return count;
   }
 
+  function readUiPrefs() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(UI_PREFS_KEY) || 'null');
+      return saved && typeof saved === 'object' ? saved : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function writeUiPrefs(patch) {
+    try { localStorage.setItem(UI_PREFS_KEY, JSON.stringify({ ...readUiPrefs(), ...patch })); } catch {}
+  }
+
+  function isBlockOpen(blockId) {
+    return state.blockToggles.has(blockId) !== state.blocksOpenByDefault;
+  }
+
+  function setBlockOpen(blockId, open) {
+    if (Boolean(open) === state.blocksOpenByDefault) state.blockToggles.delete(blockId);
+    else state.blockToggles.add(blockId);
+  }
+
+  // 追加したブロックはライブラリの位置から見えないことが多いので、その場所までスクロールする。
+  function revealBlock(blockId) {
+    requestAnimationFrame(() => {
+      const card = blockCardById(blockId);
+      if (!card) return;
+      const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+      card.scrollIntoView({ behavior, block: 'start' });
+      card.classList.add('just-added');
+      setTimeout(() => card.classList.remove('just-added'), 1600);
+    });
+  }
+
   function setAllBlocksCollapsed(collapsed) {
     const workflow = currentWorkflow();
     if (!workflow || state.running) return;
-    walkBlocks(workflow.blocks, block => {
-      if (collapsed) state.expanded.delete(block.id);
-      else state.expanded.add(block.id);
-      return null;
-    });
+    state.blocksOpenByDefault = !collapsed;
+    state.blockToggles.clear();
+    writeUiPrefs({ blocksOpenByDefault: state.blocksOpenByDefault });
     renderWorkflowEditor();
     announce(collapsed ? 'すべてのブロックを折りたたみました' : 'すべてのブロックを展開しました');
   }
@@ -2816,10 +2854,11 @@
       target.list.splice(clamp(target.index, 0, target.list.length), 0, block);
       resetInsertion();
     });
-    state.expanded.add(block.id);
+    setBlockOpen(block.id, true);
     touchWorkflow();
     renderWorkflowEditor();
     toast(`「${blockLabel(type)}」を追加しました`);
+    revealBlock(block.id);
   }
 
   function element(tag, options = {}, children = []) {
@@ -3187,7 +3226,7 @@
       if (state.running?.currentBlockId === block.id) card.setAttribute('aria-current', 'step');
       card.draggable = !state.running && supportsNativeBlockDrag;
       card.classList.toggle('running', state.running?.currentBlockId === block.id);
-      card.classList.toggle('collapsed', !state.expanded.has(block.id));
+      card.classList.toggle('collapsed', !isBlockOpen(block.id));
       card.classList.toggle('tools-open', state.toolsOpenId === block.id);
       card.addEventListener('dragstart', event => {
         if (state.running || !supportsNativeBlockDrag || event.target.closest?.('button,input,select,textarea,label')) return event.preventDefault();
@@ -3202,7 +3241,7 @@
         shadow.querySelectorAll('.dropZone.dragOver').forEach(zone => zone.classList.remove('dragOver'));
       });
 
-      const isCollapsed = !state.expanded.has(block.id);
+      const isCollapsed = !isBlockOpen(block.id);
       const collapse = element('button', {
         className: 'collapseToggle',
         text: isCollapsed ? '展開' : '折りたたむ',
@@ -3215,9 +3254,9 @@
         }
       });
       collapse.addEventListener('click', () => {
-        if (state.expanded.has(block.id)) state.expanded.delete(block.id); else state.expanded.add(block.id);
+        setBlockOpen(block.id, !isBlockOpen(block.id));
         renderWorkflowEditor();
-        focusBlockControl(block.id, 'toggle', state.expanded.has(block.id) ? 'ブロックを展開しました' : 'ブロックを折りたたみました');
+        focusBlockControl(block.id, 'toggle', isBlockOpen(block.id) ? 'ブロックを展開しました' : 'ブロックを折りたたみました');
       });
       const summary = element('small', { text: definition.description });
       const name = element('div', { className: 'blockName' }, [
@@ -3244,10 +3283,13 @@
       if (progress) badges.append(element('span', { className: 'progressBadge', text: progress }));
       if (badges.childElementCount) name.append(badges);
       const tools = element('div', { className: 'blockTools' });
-      const tool = (text, title, handler, { action, disabled = false, className = '', restoreFocus = true } = {}) => {
+      const tool = (text, title, handler, { action, label = '', disabled = false, className = '', restoreFocus = true } = {}) => {
         const button = element('button', {
-          text, title, className, dataset: { action }, attrs: { 'aria-label': `${definition.label}：${title}` }
-        });
+          title, className, dataset: { action }, attrs: { 'aria-label': `${definition.label}：${title}` }
+        }, [
+          element('span', { className: 'toolIcon', text, attrs: { 'aria-hidden': 'true' } }),
+          label ? element('span', { className: 'toolLabel', text: label, attrs: { 'aria-hidden': 'true' } }) : null
+        ]);
         button.disabled = Boolean(state.running || disabled);
         button.addEventListener('click', () => {
           const focusId = handler();
@@ -3255,16 +3297,16 @@
         });
         tools.append(button);
       };
-      tool('↑', 'ひとつ上へ移動', () => moveBlockSibling(block.id, -1), { action: 'move-up', disabled: index === 0 });
-      tool('↓', 'ひとつ下へ移動', () => moveBlockSibling(block.id, 1), { action: 'move-down', disabled: index === blocks.length - 1 });
+      tool('↑', 'ひとつ上へ移動', () => moveBlockSibling(block.id, -1), { action: 'move-up', label: '上へ', disabled: index === 0 });
+      tool('↓', 'ひとつ下へ移動', () => moveBlockSibling(block.id, 1), { action: 'move-down', label: '下へ', disabled: index === blocks.length - 1 });
       tool('→', '直前のブロックの内側へ移動', () => indentBlock(block.id), {
-        action: 'indent', disabled: index === 0 || !BLOCK_DEFINITIONS[blocks[index - 1]?.type]?.container
+        action: 'indent', label: '内側へ', disabled: index === 0 || !BLOCK_DEFINITIONS[blocks[index - 1]?.type]?.container
       });
-      tool('←', '親ブロックの外へ移動', () => outdentBlock(block.id), { action: 'outdent', disabled: !findBlockLocation(block.id)?.parent });
+      tool('←', '親ブロックの外へ移動', () => outdentBlock(block.id), { action: 'outdent', label: '外側へ', disabled: !findBlockLocation(block.id)?.parent });
       tool('⧉', 'ブロックを複製', () => {
         const location = findBlockLocation(block.id);
         const copy = cloneBlock(block);
-        if (state.expanded.has(block.id)) state.expanded.add(copy.id);
+        if (isBlockOpen(block.id)) setBlockOpen(copy.id, true);
         commitWorkflowMutation('ブロックの複製', () => {
           resetInsertion();
           location.list.splice(location.index + 1, 0, copy);
@@ -3272,13 +3314,13 @@
         touchWorkflow();
         renderWorkflowEditor();
         return copy.id;
-      }, { action: 'duplicate' });
+      }, { action: 'duplicate', label: '複製' });
       tool('＋', 'このブロックの直後へ追加', () => {
         const location = findBlockLocation(block.id);
         setInsertion(location.list, location.index + 1, `「${definition.label}」の直後`);
-      }, { action: 'insert-after', restoreFocus: false });
+      }, { action: 'insert-after', label: '後に追加', restoreFocus: false });
       if (definition.container) tool('↳', '子ブロックを追加', () => setInsertion(block.children, block.children.length, `「${definition.label}」の内側`), {
-        action: 'insert-child', restoreFocus: false
+        action: 'insert-child', label: '子を追加', restoreFocus: false
       });
       tool('×', 'ブロックを削除', () => {
         const location = findBlockLocation(block.id);
@@ -3292,7 +3334,7 @@
           ui.palette.closest('details').open = true;
           requestAnimationFrame(() => ui.paletteSearch.focus());
         }
-      }, { action: 'delete', className: 'toolDelete', restoreFocus: false });
+      }, { action: 'delete', label: '削除', className: 'toolDelete', restoreFocus: false });
       const more = element('button', {
         className: 'moreToggle',
         text: '⋯',
@@ -3371,9 +3413,13 @@
     byId('collapseAllBlocks').disabled = Boolean(state.running || !workflow.blocks.length);
     if (!workflow.blocks.length) {
       workflowEditor.append(element('div', { className: 'empty', text: 'まだブロックがありません。「ブロックライブラリ」またはクイックスタートから追加してください。' }));
-      return;
+    } else {
+      renderBlockList(workflow.blocks, workflowEditor);
     }
-    renderBlockList(workflow.blocks, workflowEditor);
+    const addAtEnd = element('button', { className: 'addBlockEnd', text: '＋ ブロックを追加', type: 'button' });
+    addAtEnd.disabled = Boolean(state.running);
+    addAtEnd.addEventListener('click', () => setInsertion(workflow.blocks, workflow.blocks.length, 'フローの末尾'));
+    workflowEditor.append(addAtEnd);
   }
 
   function renderWorkflowSelect() {
@@ -3601,10 +3647,10 @@
     }
     let location = findBlockLocation(issue.blockId);
     while (location?.parent) {
-      state.expanded.add(location.parent.id);
+      setBlockOpen(location.parent.id, true);
       location = findBlockLocation(location.parent.id);
     }
-    state.expanded.add(issue.blockId);
+    setBlockOpen(issue.blockId, true);
     renderWorkflowEditor();
     requestAnimationFrame(() => {
       const card = blockCardById(issue.blockId);
