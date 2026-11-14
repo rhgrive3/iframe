@@ -441,6 +441,8 @@
       } else {
         restoreStageRendering();
         restoreSoundRuntime();
+        restoreLoadQueue();
+        restoreImageSources();
       }
     };
     const destroy = () => {
@@ -1539,6 +1541,7 @@
     // Blocks render as one-line rows until opened, so a long flow reads as an outline.
     expanded: new Set(),
     toolsOpenId: null,
+    frameUrlTrail: [],
     legacy: null,
     legacyRunning: null,
     selectedLegacyId: null,
@@ -4383,9 +4386,55 @@
       if (!state.running && !state.legacyRunning) setStatus('読込完了・別オリジン');
     }
     if (loadedSameOrigin) {
+      watchFrameUrl(iframe.contentWindow);
       syncBattlePerformanceFrame();
       releaseHostRuntimeOnce();
     }
+  }
+
+  // iframe内で開いたURLの記録。history.back() はタブ全体の履歴をたどるため、iframe側に
+  // 戻り先がないと親ページごと戻ってツールが消える。Navigation API がない環境ではこの記録へ
+  // 戻ることで、親ページの履歴には触れない。
+  const FRAME_URL_TRAIL_LIMIT = 50;
+
+  function recordFrameUrl(href) {
+    const url = String(href || '');
+    if (!url || url === 'about:blank') return;
+    const trail = state.frameUrlTrail;
+    if (trail.at(-1) === url) return;
+    trail.push(url);
+    if (trail.length > FRAME_URL_TRAIL_LIMIT) trail.splice(0, trail.length - FRAME_URL_TRAIL_LIMIT);
+  }
+
+  function watchFrameUrl(win) {
+    try {
+      recordFrameUrl(win.location.href);
+      win.addEventListener('hashchange', () => {
+        try { recordFrameUrl(win.location.href); } catch {}
+      });
+    } catch {}
+  }
+
+  async function navigateFrameBack(signal, timeoutMs) {
+    let navigation = null;
+    try { navigation = frameWindow().navigation || null; } catch {}
+    // Navigation API の履歴はこのiframe自身のものだけなので、親ページを動かさない。ルート移動は
+    // location.replace で行うためiframe側に履歴が残らないことが多く、その場合は記録したURLへ戻る。
+    if (navigation?.canGoBack === true && typeof navigation.back === 'function') {
+      await performFrameOperation(() => {
+        const result = navigation.back();
+        result?.committed?.catch?.(() => {});
+        result?.finished?.catch?.(() => {});
+      }, { signal, timeoutMs, expectedScreen: 'any', requireChange: true });
+      return;
+    }
+    const trail = state.frameUrlTrail;
+    if (trail.at(-1) === currentFrameUrl()) trail.pop();
+    const previous = trail.at(-1);
+    if (!previous) throw new FlowError('iframeに戻れる履歴がありません', 'NO_HISTORY');
+    const before = captureFrameState();
+    await replaceFrame(previous);
+    await waitForFrameReady({ signal, timeoutMs, expectedScreen: 'any', before, requireChange: true });
   }
 
   function bindFrameLoad(frame) {
@@ -6405,7 +6454,7 @@
     const selected = chooseSupporter(result.rows, config.supporterCandidates);
     if (!selected) throw new FlowError('有効なサポーター行または召喚石レベルを取得できません', 'SUPPORTER_NOT_FOUND');
     const next = await runObservedAction(
-      waitSignal => waitForGbfState(['DECK_CONFIRM', 'MAX_ASSIST_ERROR', 'UNCLAIMED_ERROR', 'RAID_FULL_ERROR'], {
+      waitSignal => waitForGbfState(['DECK_CONFIRM', 'MAX_ASSIST_ERROR', 'UNCLAIMED_ERROR', 'RAID_FULL_ERROR', 'UNCLAIMED_LIST', 'BATTLE'], {
         signal: waitSignal,
         timeoutMs: config.timeoutSec * 1000,
         description: 'サポーター選択後待ち',
@@ -6432,7 +6481,7 @@
     const auto = doc.querySelector(SELECTORS.supporterAuto);
     if (!auto || !computedVisible(auto)) throw new FlowError('サポーター自動選択ボタンが表示されていません', 'SUPPORTER_AUTO_MISSING');
     return runObservedAction(
-      waitSignal => waitForGbfState(['DECK_CONFIRM', 'MAX_ASSIST_ERROR', 'UNCLAIMED_ERROR', 'RAID_FULL_ERROR'], {
+      waitSignal => waitForGbfState(['DECK_CONFIRM', 'MAX_ASSIST_ERROR', 'UNCLAIMED_ERROR', 'RAID_FULL_ERROR', 'UNCLAIMED_LIST', 'BATTLE'], {
         signal: waitSignal,
         timeoutMs: config.timeoutSec * 1000,
         description: 'サポーター自動選択後待ち',
@@ -7452,6 +7501,15 @@
           await recoverKnownPopup(next, refreshConfig, context);
           return null;
         }
+        // 編成確認を挟まずに遷移した場合も、救援選択直後と同じ扱いにする。
+        if (next.type === 'UNCLAIMED_LIST') {
+          await confirmAllUnclaimed({ timeoutSec: config.timeoutSec, maxItems: 10000 }, context);
+          return null;
+        }
+        if (next.type === 'BATTLE') {
+          rememberRecentRaidId(context, selected.raidId);
+          return {};
+        }
       }
 
       if (next.type === 'DECK_CONFIRM' || detectScreenState().type === 'DECK_CONFIRM') {
@@ -7577,10 +7635,11 @@
 
   function blockBadgeHost(card) {
     if (!card) return null;
-    let host = card.querySelector('.blockBadges');
+    // 入れ子の子ブロックのバッジを拾わないよう、このカード自身の見出しだけを探す。
+    let host = card.querySelector(':scope > .blockHead .blockBadges');
     if (!host) {
       host = element('div', { className: 'blockBadges' });
-      card.querySelector('.blockName')?.append(host);
+      card.querySelector(':scope > .blockHead .blockName')?.append(host);
     }
     return host;
   }
@@ -7619,7 +7678,7 @@
     if (!card) return;
     let badge = state.runningBadge;
     if (!badge || !badge.isConnected) {
-      badge = card.querySelector('.progressBadge') || element('span', { className: 'progressBadge' });
+      badge = card.querySelector(':scope > .blockHead .progressBadge') || element('span', { className: 'progressBadge' });
       if (!badge.isConnected) blockBadgeHost(card)?.append(badge);
       state.runningBadge = badge;
     }
@@ -8004,7 +8063,7 @@
           break;
         case 'gbfSupporterAuto': {
           const result = await selectSupporterAuto(block.config, blockContext);
-          if (result.type && result.type !== 'DECK_CONFIRM') {
+          if (result.type && !['DECK_CONFIRM', 'BATTLE'].includes(result.type)) {
             if (result.type === 'UNKNOWN_ERROR') assertNoUnknownPopup();
             throw new FlowError(`サポーター自動選択後に${result.type}を検出しました`, 'SUPPORTER_AUTO_ERROR');
           }
@@ -8012,7 +8071,7 @@
         }
         case 'gbfSupporterConditional': {
           const result = await selectSupporterConditional(block.config, blockContext);
-          if (result.next && result.next.type !== 'DECK_CONFIRM') {
+          if (result.next && !['DECK_CONFIRM', 'BATTLE'].includes(result.next.type)) {
             if (result.next.type === 'UNKNOWN_ERROR') assertNoUnknownPopup();
             throw new FlowError(`サポーター選択後に${result.next.type}を検出しました`, 'SUPPORTER_SELECT_ERROR');
           }
@@ -8146,13 +8205,7 @@
           }
           break;
         case 'iframeBack':
-          if (frameWindow().history.length <= 1) throw new FlowError('iframeに戻れる履歴がありません', 'NO_HISTORY');
-          await performFrameOperation(() => frameWindow().history.back(), {
-            signal: context.signal,
-            timeoutMs: block.config.timeoutSec * 1000,
-            expectedScreen: 'any',
-            requireChange: true
-          });
+          await navigateFrameBack(context.signal, block.config.timeoutSec * 1000);
           break;
         case 'iframeRoute': {
           const before = captureFrameState();
@@ -8282,6 +8335,10 @@
               if (context.restartCount > MAX_WORKFLOW_RESTARTS) {
                 throw new FlowError('敵撃破後の自動再開回数が安全上限に達しました', 'WORKFLOW_RESTART_LIMIT');
               }
+              // 敵撃破で先頭へ戻れたのは前進なので、直前の失敗とエラー再試行回数は持ち越さない。
+              // 持ち越すと、何戦も後に同じエラーが1回出ただけで「同じ失敗の連続」と誤判定する。
+              context.lastErrorSignature = '';
+              context.errorRestartCount = 0;
               context.executionState = createWorkflowExecutionState();
               clearPendingAutoAttack('ワークフロー先頭から再開します');
               setRunningBlock(context, null);
@@ -9182,6 +9239,11 @@
     } catch (error) {
       if (action.targetFailureMode === 'skip' && error?.code === 'TIMEOUT') return { skipped: true };
       if (action.targetFailureMode !== 'point') throw error;
+    }
+    // 見つかったが非表示の要素も「押せない対象」として、未検出時と同じ失敗時動作に従う。
+    if (target && !computedVisible(target)) {
+      if (action.targetFailureMode === 'skip') return { skipped: true };
+      if (action.targetFailureMode === 'point' && action.targetMode === 'selector') target = null;
     }
     if (!target && action.targetFailureMode === 'point') {
       const point = legacyPositionWithJitter(action, runSettings);
@@ -10591,7 +10653,8 @@
     runWorkflowValidation({ announceResult: false });
     focusWorkflowValidationIssue();
   });
-  ui.runWorkflow.addEventListener('click', startWorkflow);
+  // 引数は保存済み進行の再開データなので、クリックイベントを渡さない（渡すと無効な進行として何もせず終わる）。
+  ui.runWorkflow.addEventListener('click', () => startWorkflow());
   ui.stopWorkflow.addEventListener('click', () => stopWorkflow());
 
   byId('legacyAddClick').addEventListener('click', () => addLegacyAction('click'));
