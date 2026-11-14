@@ -257,7 +257,7 @@ test('lightweight execution keeps only error logs and removes continuous overlay
   const logging = source.slice(source.indexOf('function appendLog'), source.indexOf('function renderLogs'));
   assert.ok(logging.includes("if (level !== 'error') return;"));
   assert.ok(source.includes("empty.textContent = 'エラーが発生するとここに記録されます。'"));
-  assert.ok(source.includes('--panel:#12141b'));
+  assert.ok(source.includes('--panel:#0f1013;'));
   assert.ok(!source.includes('backdrop-filter:blur'));
   assert.ok(source.includes('box-shadow:none'));
   const monitor = source.slice(source.indexOf('function monitorFrame'), source.indexOf('async function waitForFrameReady'));
@@ -1099,7 +1099,12 @@ test('iframe navigation blocks no longer ask for a destination screen', () => {
   assert.ok(source.includes("case 'iframeRoute':\n        return { route: '#quest/assist/multi/0', timeoutSec: 30 };"));
   assert.ok(source.includes("if (expected === 'any') return true;"));
   const execute = source.slice(source.indexOf('async function executeWorkflowBlock'), source.indexOf('async function startWorkflow'));
-  assert.equal(execute.split("expectedScreen: 'any'").length - 1, 4);
+  assert.equal(execute.split("expectedScreen: 'any'").length - 1, 3);
+  // 「戻る」は navigateFrameBack に切り出してあり、Navigation API 経路と記録URL経路の両方が 'any' で待つ
+  const back = source.slice(source.indexOf('async function navigateFrameBack'), source.indexOf('function bindFrameLoad'));
+  assert.equal(back.split("expectedScreen: 'any'").length - 1, 2);
+  assert.ok(execute.includes('await navigateFrameBack(context.signal, block.config.timeoutSec * 1000);'));
+  assert.ok(!execute.includes('history.back()'));
   // 戻り先の目的画面（敵撃破後の復帰）は別設定なので残す
   assert.ok(source.includes("battleEndExpectedScreen: 'assist'"));
 });

@@ -441,6 +441,8 @@
       } else {
         restoreStageRendering();
         restoreSoundRuntime();
+        restoreLoadQueue();
+        restoreImageSources();
       }
     };
     const destroy = () => {
@@ -511,6 +513,7 @@
   const WORKFLOW_AUTOSAVE_KEY = '__fullscreen_iframe_autoclicker_workflow_autosave_v1__';
   const WORKFLOW_CHECKPOINT_KEY = '__fullscreen_iframe_autoclicker_workflow_checkpoint_v1__';
   const WORKFLOW_HANDOFF_KEY = '__fullscreen_iframe_autoclicker_workflow_handoff_v1__';
+  const UI_PREFS_KEY = '__fullscreen_iframe_autoclicker_ui_prefs_v1__';
   const WORKFLOW_HANDOFF_SCHEMA_VERSION = 1;
   const WORKFLOW_HANDOFF_TTL_MS = 5 * 60_000;
   const WORKFLOW_HANDOFF_READY_TIMEOUT_MS = 45_000;
@@ -627,31 +630,32 @@
   const shadow = root.attachShadow({ mode: 'open' });
   shadow.innerHTML = `
     <style>
-      :host,*{box-sizing:border-box;-webkit-tap-highlight-color:rgba(124,140,255,.16)}
+      :host,*{box-sizing:border-box;-webkit-tap-highlight-color:rgba(91,140,255,.16)}
       :host{
         display:block;position:fixed;inset:0;overflow:hidden;overscroll-behavior:none;
-        --panel:#12141b;--panel-raised:#181b24;--panel-deep:#0d0f15;--surface:rgba(255,255,255,.055);
-        --surface2:rgba(255,255,255,.09);--surface3:rgba(255,255,255,.13);--line:rgba(255,255,255,.105);
-        --line-strong:rgba(255,255,255,.17);--text:#f5f7ff;--text-soft:#d8dcec;--muted:#939aac;
-        --accent:#7c8cff;--accent-strong:#4e5ccc;--accent-soft:rgba(124,140,255,.15);
+        --panel:#0f1013;--panel-raised:#15171b;--panel-deep:#0a0b0d;--surface:rgba(255,255,255,.045);
+        --surface2:rgba(255,255,255,.08);--surface3:rgba(255,255,255,.12);--line:rgba(255,255,255,.085);
+        --line-strong:rgba(255,255,255,.15);--text:#eef0f4;--text-soft:#cdd1d9;--muted:#8d939e;
+        --accent:#5b8cff;--accent-strong:#3a6cf0;--accent-soft:rgba(91,140,255,.13);
         --green:#46d495;--green-soft:rgba(70,212,149,.13);--red:#ff6b78;--red-soft:rgba(255,107,120,.13);
         --amber:#f0b65c;--amber-soft:rgba(240,182,92,.13);--purple:#b197fc;--purple-soft:rgba(177,151,252,.13);
-        --blue:#66b8ff;--blue-soft:rgba(102,184,255,.13);--radius-xs:8px;--radius-sm:11px;
-        --radius-md:15px;--radius-lg:20px;--shadow-lg:0 24px 70px rgba(0,0,0,.52),0 2px 12px rgba(0,0,0,.32);
+        --blue:#66b8ff;--blue-soft:rgba(102,184,255,.13);--radius-xs:2px;--radius-sm:3px;
+        --radius-md:4px;--radius-lg:4px;--shadow-lg:0 24px 64px rgba(0,0,0,.6),0 0 0 1px rgba(0,0,0,.5);
+        --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
         color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","Helvetica Neue",sans-serif;
         font-size:14px;line-height:1.45;color:var(--text);
         --field-height:44px;--field-font:14px;--field-pad:9px 11px;--field-gap:6px;--label-font:10px
       }
       button,input,select,textarea{font:inherit;color:var(--text)}
       button{min-height:44px;border:1px solid var(--line);border-radius:var(--radius-sm);padding:0 14px;
-        background:var(--surface);font-size:12px;font-weight:720;letter-spacing:.01em;touch-action:manipulation;
+        background:var(--surface);font-size:12px;font-weight:600;letter-spacing:.02em;touch-action:manipulation;
         cursor:pointer;transition:background-color .16s ease,border-color .16s ease,color .16s ease,transform .12s ease,opacity .16s ease
       }
       button:hover:not(:disabled){border-color:var(--line-strong);background:var(--surface2)}
-      button:not(#dockGrip):not(#compactGrip):active{transform:translateY(1px) scale(.985)}
+      button:not(#dockGrip):not(#compactGrip):active{background:var(--surface3)}
       button:disabled{opacity:.38;cursor:not-allowed;filter:saturate(.4)}
-      button.primary,#loadUrl{border-color:#7682e8;background:linear-gradient(180deg,#5967d8 0%,var(--accent-strong) 100%);color:#fff}
-      button.primary:hover:not(:disabled),#loadUrl:hover:not(:disabled){background:linear-gradient(180deg,#6270df 0%,#5361d2 100%)}
+      button.primary,#loadUrl{border-color:var(--accent);background:var(--accent-strong);color:#fff}
+      button.primary:hover:not(:disabled),#loadUrl:hover:not(:disabled){border-color:#7aa2ff;background:#4a7bf5}
       button.success{border-color:rgba(70,212,149,.35);background:var(--green-soft);color:#aef1cf}
       button.danger{border-color:rgba(255,107,120,.2);background:var(--red-soft);color:#ffb5bc}
       button.warn{border-color:rgba(240,182,92,.22);background:var(--amber-soft);color:#f8d49d}
@@ -659,22 +663,22 @@
       button.ghost:hover:not(:disabled){color:var(--text);background:var(--surface)}
       input,select,textarea{
         width:100%;min-height:var(--field-height);border:1px solid #5c6377;border-radius:var(--radius-sm);padding:var(--field-pad);
-        background:#0e1017;font-size:var(--field-font);line-height:1.35;outline:none;transition:border-color .16s ease,background-color .16s ease,box-shadow .16s ease
+        background:var(--panel-deep);font-size:var(--field-font);line-height:1.35;outline:none;transition:border-color .16s ease,background-color .16s ease,box-shadow .16s ease
       }
       input:hover:not(:disabled),select:hover:not(:disabled),textarea:hover:not(:disabled){border-color:#737c92}
-      input:focus,select:focus,textarea:focus{border-color:rgba(124,140,255,.72);background:#10131c;box-shadow:0 0 0 3px rgba(124,140,255,.12)}
+      input:focus,select:focus,textarea:focus{border-color:var(--accent);background:#0c0e12;box-shadow:inset 0 0 0 1px var(--accent)}
       input[aria-invalid=true],select[aria-invalid=true],textarea[aria-invalid=true]{border-color:#d95867;box-shadow:0 0 0 3px rgba(255,107,120,.1)}
       input::placeholder,textarea::placeholder{color:#7c8498;opacity:1}
       input[type=checkbox]{width:20px;min-height:20px;height:20px;margin:4px 0;padding:0;accent-color:var(--accent);cursor:pointer}
-      input[type=number]{font-variant-numeric:tabular-nums;text-align:right}
+      input[type=number]{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:right}
       select{cursor:pointer}
       textarea{min-height:78px;resize:vertical}
       button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{
-        outline:2px solid #bdc5ff;outline-offset:2px
+        outline:2px solid #b5cbff;outline-offset:1px
       }
       ::-webkit-scrollbar{width:10px;height:10px}
       ::-webkit-scrollbar-track{background:transparent}
-      ::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:999px;background:rgba(255,255,255,.17);background-clip:padding-box}
+      ::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:2px;background:rgba(255,255,255,.17);background-clip:padding-box}
       ::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.26);background-clip:padding-box}
       .srOnly{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
       #frame{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
@@ -687,19 +691,19 @@
       #browserBar{
         position:fixed;z-index:150;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);
         width:min(1060px,calc(100vw - 20px));display:grid;grid-template-columns:42px 42px 42px minmax(160px,1fr) 76px 42px;
-        gap:5px;padding:6px;border:1px solid var(--line-strong);border-radius:17px;background:rgba(18,20,27,.98);
+        gap:5px;padding:6px;border:1px solid var(--line-strong);border-radius:4px;background:rgba(18,20,27,.98);
         box-shadow:0 12px 38px rgba(0,0,0,.38)
       }
       #browserBar.hidden{display:none}
       #browserBar button{height:42px;min-height:42px;padding:0}
       #browserBar .navButton{font-size:18px;color:var(--text-soft);background:transparent;border-color:transparent}
       #browserBar .navButton:hover:not(:disabled){border-color:var(--line);background:var(--surface)}
-      #urlInput{height:42px;min-height:42px;border-color:#555c70;border-radius:10px;background:#0b0d13;padding-left:14px;font-size:13px}
+      #urlInput{height:42px;min-height:42px;border-color:#555c70;border-radius:3px;background:#0b0d13;padding-left:14px;font-size:13px}
       #loadUrl{height:42px;min-height:42px;padding:0 12px;font-size:11px}
       #hideBrowser{font-size:16px;color:var(--muted)}
       #browserHandle{
         position:fixed;z-index:149;top:max(5px,env(safe-area-inset-top));left:50%;display:none;transform:translateX(-50%);
-        width:66px;min-height:40px;height:40px;border-color:var(--line-strong);border-top:0;border-radius:0 0 13px 13px;
+        width:66px;min-height:40px;height:40px;border-color:var(--line-strong);border-top:0;border-radius:0 0 3px 3px;
         background:var(--panel);color:var(--muted);box-shadow:0 8px 26px rgba(0,0,0,.35)
       }
       #browserHandle.visible{display:block}
@@ -717,37 +721,32 @@
         width:var(--dock-width,min(460px,calc(100vw - 12px)));width:var(--dock-width,min(460px,calc(100dvw - 12px)));
         height:var(--dock-height,min(800px,74vh));height:var(--dock-height,min(800px,74dvh));
         max-width:calc(100vw - 6px);max-width:calc(100dvw - 6px);
-        max-height:calc(100vh - 6px);max-height:calc(100dvh - 6px);border-radius:16px
-      }
-      #dock::before{
-        content:'';position:absolute;z-index:-1;inset:0 0 auto;height:150px;pointer-events:none;
-        background:radial-gradient(ellipse at 12% -20%,rgba(124,140,255,.15),transparent 62%)
-      }
-      #dock.is-running{border-color:rgba(70,212,149,.48)}
-      #dock.compact{width:124px;height:58px;border-radius:29px}
+        max-height:calc(100vh - 6px);max-height:calc(100dvh - 6px);border-radius:4px}
+      #dock.is-running{border-color:rgba(70,212,149,.48);box-shadow:var(--shadow-lg),inset 0 2px 0 var(--green)}
+      #dock.compact{width:124px;height:58px;border-radius:4px}
       .compactOnly{display:none;width:100%;height:100%}
       #dock.compact .compactOnly{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
       #dock.compact .fullOnly{display:none!important}
-      .compactOnly button{display:grid;min-height:100%;place-items:center;padding:0;border:0;border-radius:28px;background:transparent;line-height:1}
-      .compactOnly #compactRun{border-left:1px solid var(--line);border-radius:0 28px 28px 0;background:var(--green-soft);color:#aef1cf;font-size:15px}
+      .compactOnly button{display:grid;min-height:100%;place-items:center;padding:0;border:0;border-radius:4px;background:transparent;line-height:1}
+      .compactOnly #compactRun{border-left:1px solid var(--line);border-radius:0;background:var(--green-soft);color:#aef1cf;font-size:15px}
       .compactOnly #compactRun.is-stop{background:var(--red-soft);color:#ffc0c6}
 
       #dockHeader{
         flex:0 0 auto;display:grid;grid-template-columns:44px minmax(0,1fr) 40px 40px 40px;align-items:center;
-        gap:6px;min-height:60px;padding:7px 9px;border-bottom:1px solid var(--line);background:rgba(10,12,18,.28)
+        gap:6px;min-height:56px;padding:6px 8px 6px 9px;border-bottom:1px solid var(--line);background:var(--panel-deep)
       }
       #dockGrip,#compactGrip{
         position:relative;padding:0;border-color:transparent;background:transparent;touch-action:none;cursor:grab;
         user-select:none;-webkit-user-select:none;-webkit-user-drag:none
       }
-      #dockGrip{width:40px;height:40px;min-height:40px;border:1px solid rgba(124,140,255,.2);border-radius:12px;background:var(--accent-soft)}
+      #dockGrip{width:40px;height:40px;min-height:40px;border:1px solid var(--line);border-radius:3px;background:var(--surface)}
       #dockGrip::before{
         content:'';position:absolute;inset:13px;border-radius:2px;
-        background:radial-gradient(circle,#aeb7ff 1.5px,transparent 1.7px);background-size:6px 6px
+        background:radial-gradient(circle,#a9c1ff 1.5px,transparent 1.7px);background-size:6px 6px
       }
       #compactGrip::after{
-        content:'';display:block;width:18px;height:18px;border-radius:4px;
-        background:radial-gradient(circle,#aeb7ff 1.5px,transparent 1.8px);background-position:center;background-size:6px 6px
+        content:'';display:block;width:18px;height:18px;border-radius:2px;
+        background:radial-gradient(circle,#a9c1ff 1.5px,transparent 1.8px);background-position:center;background-size:6px 6px
       }
       #dockGrip.is-dragging,#compactGrip.is-dragging{cursor:grabbing}
       #dockHeader{cursor:move;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -757,11 +756,10 @@
         position:absolute;z-index:20;bottom:0;width:32px;min-height:32px;height:32px;padding:0;border:0;background:transparent;
         touch-action:none;opacity:.6
       }
-      .resizeHandle:hover,.resizeHandle:focus-visible{background:rgba(124,140,255,.08);opacity:1}
+      .resizeHandle:hover,.resizeHandle:focus-visible{background:rgba(91,140,255,.08);opacity:1}
       .resizeHandle::before{
         content:'';position:absolute;right:8px;bottom:8px;width:13px;height:13px;
-        border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);border-radius:0 0 2px
-      }
+        border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);border-radius:0 0 2px}
       #resizeDockLeft{left:0;cursor:nesw-resize;transform:scaleX(-1)}
       #resizeDockRight{right:0;cursor:nwse-resize}
       .resizeHandle.is-dragging{opacity:1}
@@ -770,30 +768,30 @@
       #toggleCompact:hover:not(:disabled),#toggleMaximize:hover:not(:disabled){color:var(--text);background:var(--surface)}
       #closeApp:hover:not(:disabled){color:#ffc0c6;background:var(--red-soft)}
       .title{min-width:0}
-      .title strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:760;letter-spacing:.01em}
+      .title strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
       .title small{display:flex;align-items:center;gap:7px;min-width:0;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:10.5px}
       .title small::before{content:'';flex:0 0 auto;width:7px;height:7px;border-radius:50%;background:var(--muted)}
-      .title small[data-tone=running]::before{background:var(--accent);box-shadow:0 0 0 4px rgba(124,140,255,.13);animation:statusPulse 1.8s ease-in-out infinite}
+      .title small[data-tone=running]::before{background:var(--green);box-shadow:0 0 0 3px rgba(70,212,149,.16);animation:statusPulse 1.8s ease-in-out infinite}
       .title small[data-tone=success]::before{background:var(--green)}
       .title small[data-tone=warn]::before{background:var(--amber)}
       .title small[data-tone=error]::before{background:var(--red)}
 
       #mainTabs{
-        flex:0 0 auto;position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:7px 10px;
-        border-bottom:1px solid var(--line);background:rgba(9,11,16,.34)
+        flex:0 0 auto;position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;padding:0 6px;
+        border-bottom:1px solid var(--line);background:var(--panel-deep)
       }
       .mainTab{
-        position:relative;display:flex;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:40px;height:40px;
-        border-color:transparent;border-radius:10px;background:transparent;color:var(--muted);font-size:11.5px;
+        position:relative;display:flex;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:44px;height:44px;
+        border:0;border-radius:0;background:transparent;color:var(--muted);font-size:11.5px;font-weight:600;
         padding:0 6px;white-space:nowrap
       }
       .mainTab>span:not(.tabIcon){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .mainTab:hover:not(:disabled){background:var(--surface);color:var(--text-soft)}
-      .mainTab[aria-selected=true]{border-color:rgba(124,140,255,.2);background:var(--accent-soft);color:#dfe3ff}
-      .mainTab[aria-selected=true]::after{content:'';position:absolute;right:18%;bottom:-8px;left:18%;height:2px;border-radius:2px;background:var(--accent)}
-      .tabIcon{display:grid;place-items:center;width:18px;height:18px;font-size:14px;line-height:1}
+      .mainTab:hover:not(:disabled){background:transparent;color:var(--text)}
+      .mainTab[aria-selected=true]{background:transparent;color:var(--text)}
+      .mainTab[aria-selected=true]::after{content:'';position:absolute;right:8px;bottom:-1px;left:8px;height:2px;border-radius:0;background:var(--accent)}
+      .tabIcon{display:grid;place-items:center;width:16px;height:16px;font-size:13px;line-height:1;opacity:.8}
 
-      #pages{flex:1;min-height:0;overflow:hidden;background:linear-gradient(180deg,#11131a 0%,#0e1016 100%)}
+      #pages{flex:1;min-height:0;overflow:hidden;background:var(--panel)}
       .page{
         display:none;height:100%;overflow:auto;padding:16px 16px 0;overscroll-behavior:contain;
         -webkit-overflow-scrolling:touch;scrollbar-gutter:stable
@@ -810,30 +808,29 @@
       #runBar{order:6}
       .pageIntro{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin:2px 2px 14px}
       .pageIntroText{min-width:0}
-      .eyebrow{display:block;margin-bottom:4px;color:#9ba7ff;font-size:9px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
-      .pageIntro h2{margin:0;color:var(--text);font-size:18px;line-height:1.25;letter-spacing:-.01em}
+      .eyebrow{display:block;margin-bottom:4px;color:#8fb0ff;font-family:var(--mono);font-size:9px;font-weight:600;letter-spacing:.16em;text-transform:uppercase}
+      .pageIntro h2{margin:0;color:var(--text);font-size:17px;font-weight:700;line-height:1.25;letter-spacing:0}
       .pageIntro p{margin:5px 0 0;color:var(--muted);font-size:11px;line-height:1.55}
       .shortcutHint{
         flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:7px 9px;border:1px solid var(--line);
-        border-radius:9px;background:rgba(0,0,0,.14);color:var(--muted);font-size:9.5px;white-space:nowrap
+        border-radius:2px;background:rgba(0,0,0,.14);color:var(--muted);font-size:9.5px;white-space:nowrap
       }
-      kbd{display:inline-grid;min-width:22px;height:20px;place-items:center;padding:0 5px;border:1px solid var(--line-strong);border-bottom-color:rgba(255,255,255,.23);border-radius:5px;background:var(--surface);color:var(--text-soft);font:600 9px/1 inherit}
+      kbd{display:inline-grid;min-width:22px;height:20px;place-items:center;padding:0 5px;border:1px solid var(--line-strong);border-bottom-color:rgba(255,255,255,.23);border-radius:2px;background:var(--surface);color:var(--text-soft);font:600 9px/1 inherit}
 
       .card{
-        position:relative;margin-bottom:12px;padding:15px;border:1px solid var(--line);border-radius:var(--radius-md);
-        background:rgba(255,255,255,.026)
+        position:relative;margin-bottom:12px;padding:14px;border:1px solid var(--line);border-radius:var(--radius-md);
+        background:var(--panel-raised)
       }
-      .card::after{content:'';position:absolute;inset:0;pointer-events:none;border-radius:inherit;box-shadow:inset 0 1px 0 rgba(255,255,255,.025)}
-      .settingToggle{
+            .settingToggle{
         position:relative;display:grid;grid-template-columns:24px minmax(0,1fr);gap:12px;align-items:start;
         padding:14px;border:1px solid var(--line-strong);border-radius:var(--radius-sm);background:var(--panel-deep);cursor:pointer
       }
-      .settingToggle:hover{border-color:rgba(124,140,255,.45);background:#10131c}
+      .settingToggle:hover{border-color:rgba(91,140,255,.45);background:#10131c}
       .settingToggle input{margin:1px 0 0}
       .settingToggleCopy{display:grid;gap:4px;min-width:0}
       .settingToggleCopy strong{font-size:13px;color:var(--text)}
       .settingToggleCopy small,.settingNote{color:var(--muted);font-size:10.5px;line-height:1.6}
-      .settingNote{margin-top:10px;padding:10px 12px;border-left:2px solid var(--accent);background:var(--accent-soft);border-radius:0 8px 8px 0}
+      .settingNote{margin-top:10px;padding:10px 12px;border-left:2px solid var(--accent);background:var(--accent-soft);border-radius:0}
       .cardHeader,.cardTitle{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;font-size:12.5px;font-weight:780}
       .workflowSettings>summary{list-style:none;cursor:pointer}
       .workflowSettings>summary::-webkit-details-marker{display:none}
@@ -843,8 +840,8 @@
       .workflowSettings>summary .cardTitleGroup{flex:1 1 auto}
       .cardTitleGroup{display:flex;align-items:center;gap:9px;min-width:0}
       .sectionIcon{
-        flex:0 0 auto;display:grid;width:28px;height:28px;place-items:center;border:1px solid var(--line);
-        border-radius:9px;background:var(--surface);color:#c9ceff;font-size:13px
+        flex:0 0 auto;display:grid;width:26px;height:26px;place-items:center;border:1px solid var(--line);
+        border-radius:var(--radius-xs);background:var(--panel-deep);color:#c4d4ff;font-size:12px
       }
       .cardHeading{min-width:0}
       .cardHeading strong,.cardHeading small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -867,9 +864,21 @@
       .historyActions button{min-width:92px}
       .btnLabel{margin-left:6px}
       .toolbar button{min-height:40px;padding:0 12px;font-size:10.5px}
-      .workflowActions{padding-top:1px}
-      .workflowActions button{flex-basis:94px}
-      .workflowActions .secondaryAction{background:rgba(255,255,255,.035)}
+      .inputGroup{display:flex;min-width:0}
+      .inputGroup input{flex:1 1 auto;min-width:0;border-radius:var(--radius-sm) 0 0 var(--radius-sm)}
+      .inputGroup button{flex:0 0 auto;min-height:var(--field-height);padding:0 14px;border-color:#5c6377;border-left:0;border-radius:0 var(--radius-sm) var(--radius-sm) 0;font-size:10.5px;white-space:nowrap}
+      .workflowActions{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px;margin-top:12px}
+      .actionGroup{display:flex;flex:1 1 210px;min-width:0}
+      .actionGroup>button{flex:1 1 0;min-width:0;min-height:40px;padding:0 8px;border-radius:0;font-size:10.5px;white-space:nowrap}
+      .actionGroup>button+button{margin-left:-1px}
+      .actionGroup>button:first-of-type{border-radius:var(--radius-sm) 0 0 var(--radius-sm)}
+      .actionGroup>button:last-child{border-radius:0 var(--radius-sm) var(--radius-sm) 0}
+      .actionGroup .secondaryAction{background:var(--surface)}
+      .fileActions{flex-basis:330px;align-items:stretch;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--panel-deep)}
+      .fileActions>button,.fileActions>button+button{margin:0;border:0;border-left:1px solid var(--line);border-radius:0}
+      .fileActions>button:first-of-type{border-radius:0}
+      .fileActions>button:last-child{border-radius:0 var(--radius-sm) var(--radius-sm) 0}
+      .groupLabel{display:flex;flex:0 0 auto;align-items:center;padding:0 10px;color:var(--muted);font-family:var(--mono);font-size:8.5px;font-weight:600;letter-spacing:.16em;text-transform:uppercase}
       .templateActions button{flex-basis:150px}
 
       .saveState{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
@@ -898,12 +907,12 @@
       #paletteSearch{padding-left:38px}
       .paletteFilters{display:flex;gap:4px}
       .paletteFilter{min-height:40px;height:40px;padding:0 10px;border-color:transparent;background:transparent;color:var(--muted);font-size:9.5px}
-      .paletteFilter[aria-pressed=true]{border-color:rgba(124,140,255,.23);background:var(--accent-soft);color:#dfe3ff}
+      .paletteFilter[aria-pressed=true]{border-color:rgba(91,140,255,.4);background:var(--accent-soft);color:#e6edff}
       .insertionNotice{
         display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:11px;padding:9px 10px;
-        border:1px solid var(--line);border-radius:10px;background:rgba(0,0,0,.12)
+        border:1px solid var(--line);border-radius:3px;background:rgba(0,0,0,.12)
       }
-      .insertionNotice.active{border-color:rgba(124,140,255,.32);background:var(--accent-soft)}
+      .insertionNotice.active{border-color:rgba(91,140,255,.32);background:var(--accent-soft)}
       #insertHint{margin:0}
       #clearInsertion{display:none;flex:0 0 auto;min-height:32px;height:32px;padding:0 9px}
       .insertionNotice.active #clearInsertion{display:block}
@@ -919,92 +928,108 @@
       .paletteSection[data-category=frame] .paletteSectionTitle::before{background:var(--blue)}
       .paletteCount{color:var(--muted);font-size:9px}
       .paletteItems{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-      .paletteButton{position:relative;min-height:68px;padding:10px 11px 10px 14px;overflow:hidden;text-align:left;background:rgba(255,255,255,.03)}
+      .paletteButton{position:relative;min-height:62px;padding:10px 11px 10px 14px;overflow:hidden;text-align:left;background:var(--panel-deep)}
       .paletteButton::before{content:'＋';position:absolute;top:9px;right:10px;color:var(--muted);font-size:14px;font-weight:500}
-      .paletteButton::after{content:'';position:absolute;top:9px;bottom:9px;left:0;width:3px;border-radius:0 3px 3px 0;background:var(--accent)}
-      .paletteButton:hover:not(:disabled){transform:translateY(-1px)}
+      .paletteButton::after{content:'';position:absolute;top:0;bottom:0;left:0;width:2px;border-radius:0;background:var(--accent)}
+      .paletteButton:hover:not(:disabled){border-color:var(--line-strong);background:var(--surface)}
       .paletteButton strong{display:block;padding-right:20px;color:var(--text-soft);font-size:10.5px;line-height:1.35}
       .paletteButton small{display:block;margin-top:4px;padding-right:12px;color:var(--muted);font-size:9px;font-weight:500;line-height:1.45}
       .paletteButton.gbf::after{background:var(--green)}.paletteButton.control::after{background:var(--purple)}
       .paletteButton.wait::after{background:var(--amber)}.paletteButton.frame::after{background:var(--blue)}
-      .paletteEmpty{grid-column:1/-1;padding:22px 12px;border:1px dashed var(--line-strong);border-radius:12px;color:var(--muted);font-size:10.5px;text-align:center}
+      .paletteEmpty{grid-column:1/-1;padding:22px 12px;border:1px dashed var(--line-strong);border-radius:3px;color:var(--muted);font-size:10.5px;text-align:center}
 
       .editorCard{padding-bottom:4px}
       .editorCard>.cardHeader{margin-bottom:7px}
-      .statsPill{display:inline-flex;align-items:center;min-height:24px;max-width:100%;padding:0 8px;border:1px solid var(--line);border-radius:999px;background:rgba(0,0,0,.12);font-size:9.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      #workflowEditor{position:relative;padding:1px 0 94px}
-      .empty{display:grid;min-height:122px;place-items:center;padding:26px 16px;border:1px dashed rgba(124,140,255,.28);border-radius:13px;background:rgba(124,140,255,.035);color:var(--muted);font-size:10.5px;line-height:1.6;text-align:center}
-      .dropZone{position:relative;height:12px;margin:0 7px;border-radius:7px;transition:height .14s ease,background-color .14s ease}
+      .statsPill{display:inline-flex;align-items:center;min-height:24px;max-width:100%;padding:0 8px;border:1px solid var(--line);border-radius:2px;background:var(--panel-deep);font-family:var(--mono);font-size:9.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      #workflowEditor{position:relative;padding:1px 0 32px}
+      .empty{display:grid;min-height:122px;place-items:center;padding:26px 16px;border:1px dashed rgba(91,140,255,.28);border-radius:3px;background:rgba(91,140,255,.035);color:var(--muted);font-size:10.5px;line-height:1.6;text-align:center}
+      .dropZone{position:relative;height:6px;margin:0 7px;border-radius:2px;transition:height .14s ease,background-color .14s ease}
       .dropZone::after{content:'';position:absolute;top:50%;right:6px;left:6px;height:2px;transform:translateY(-50%) scaleX(.1);border-radius:2px;background:transparent;transition:transform .14s ease,background-color .14s ease}
-      .dropZone.dragOver{height:28px;background:rgba(124,140,255,.08)}
+      .dropZone.dragOver{height:28px;background:rgba(91,140,255,.08)}
       .dropZone.dragOver::after{transform:translateY(-50%) scaleX(1);background:var(--accent)}
       .blockCard{
-        position:relative;margin:3px 0;border:1px solid var(--line);border-radius:14px;background:#12151d;contain:layout style;
-        box-shadow:0 6px 18px rgba(0,0,0,.12);overflow:hidden;transition:border-color .16s ease,opacity .16s ease,transform .16s ease
+        position:relative;margin:0;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--panel-deep);contain:layout style;
+        overflow:hidden;transition:border-color .16s ease,opacity .16s ease
       }
-      .blockCard::before{content:'';position:absolute;z-index:2;top:0;bottom:0;left:0;width:4px;background:var(--accent)}
+      .blockCard::before{content:'';position:absolute;z-index:2;top:0;bottom:0;left:0;width:2px;background:var(--accent)}
       .blockCard.category-gbf::before{background:var(--green)}.blockCard.category-control::before{background:var(--purple)}
       .blockCard.category-wait::before{background:var(--amber)}.blockCard.category-frame::before{background:var(--blue)}
       .blockCard:hover{border-color:var(--line-strong)}
-      .blockCard.running{border-color:rgba(70,212,149,.56);outline:2px solid rgba(70,212,149,.24);outline-offset:1px;box-shadow:none}
+      .blockCard.running{border-color:rgba(70,212,149,.6);outline:1px solid rgba(70,212,149,.3);outline-offset:0;box-shadow:none;background:#0c1511}
+      .blockCard.collapsed:has(.blockCard.running){border-color:rgba(70,212,149,.45)}
+      .blockCard.collapsed:has(.blockCard.running)>.blockHead .blockStep{color:var(--green)}
       .blockCard.running::after{content:'';position:absolute;z-index:4;top:0;right:0;left:0;height:2px;background:linear-gradient(90deg,transparent,var(--green),transparent);animation:runSweep 1.8s linear infinite}
       .blockCard.validation-error{border-color:rgba(255,107,120,.55);box-shadow:0 0 0 2px rgba(255,107,120,.08)}
       .blockCard.validation-warning{border-color:rgba(240,182,92,.45)}
       .blockCard.dragging{opacity:.45;transform:scale(.99)}
-      .blockHead{display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:center;gap:8px;min-height:58px;padding:8px 9px 8px 10px;border-bottom:1px solid rgba(255,255,255,.065)}
+      .blockHead{display:grid;grid-template-columns:30px auto minmax(0,1fr) auto;align-items:center;gap:8px;min-height:50px;padding:6px 8px;border-bottom:1px solid var(--line)}
+      .blockStep{min-width:22px;color:var(--muted);font-family:var(--mono);font-size:10.5px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:.02em;text-align:right}
+      .blockCard.running>.blockHead .blockStep{color:var(--green)}
+      .blockName{cursor:pointer}
+      .moreToggle{display:none;width:36px;min-width:36px;padding:0;place-items:center;border-color:transparent;background:transparent;color:var(--muted);font-size:16px;letter-spacing:0}
+      .moreToggle[aria-expanded=true]{border-color:rgba(91,140,255,.4);background:var(--accent-soft);color:#e6edff}
       .blockHead button{min-height:34px;height:34px}
       .collapseToggle{position:relative;width:34px;padding:0;border-color:transparent;background:transparent;color:var(--muted);font-size:0}
       .collapseToggle::before{content:'⌄';display:grid;place-items:center;font-size:17px;transition:transform .16s ease}
       .blockCard.collapsed .collapseToggle::before{transform:rotate(-90deg)}
       .blockName{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px;min-width:0}
-      .blockTypeBadge{grid-row:1/3;display:inline-flex;align-items:center;align-self:center;min-height:22px;padding:0 7px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--muted);font-size:8px;font-weight:760;white-space:nowrap}
+      .blockTypeBadge{grid-row:1/3;display:inline-flex;align-items:center;align-self:center;min-height:20px;padding:0 6px;border:1px solid var(--line);border-radius:var(--radius-xs);background:var(--surface);color:var(--muted);font-size:8px;font-weight:700;letter-spacing:.04em;white-space:nowrap}
       .category-gbf .blockTypeBadge{border-color:rgba(70,212,149,.2);background:var(--green-soft);color:#a6e8c8}
       .category-control .blockTypeBadge{border-color:rgba(177,151,252,.2);background:var(--purple-soft);color:#d6c7ff}
       .category-wait .blockTypeBadge{border-color:rgba(240,182,92,.2);background:var(--amber-soft);color:#efd09c}
       .category-frame .blockTypeBadge{border-color:rgba(102,184,255,.2);background:var(--blue-soft);color:#b9ddff}
-      .blockName strong{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-soft);font-size:11.5px;line-height:1.3}
-      .blockName small{grid-column:2/-1;display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:9px;line-height:1.3}
+      .blockName strong{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-size:11.5px;font-weight:600;line-height:1.3}
+      .blockName>strong{grid-column:2;grid-row:1}
+      .blockDigest{font-variant-numeric:tabular-nums}
+      .digestKey{color:var(--muted)}
+      .digestValue{margin:0 10px 0 4px;color:var(--text-soft);font-family:var(--mono)}
+      .digestValue:last-child{margin-right:0}
+      .blockName small{grid-column:2/-1;display:block;min-width:0;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:9.5px;line-height:1.3}
       .blockName>.progressBadge{grid-column:3;grid-row:1/3}
       .blockBadges{grid-column:3;grid-row:1/3;display:flex;align-items:center;gap:4px}
       .blockTools{display:flex;flex-wrap:nowrap;justify-content:flex-end;gap:3px}
       .blockTools button{position:relative;min-width:34px;width:34px;padding:0;border-color:transparent;background:transparent;color:var(--muted);font-size:12px}
       .blockTools button:hover:not(:disabled){border-color:var(--line);background:var(--surface);color:var(--text)}
       .blockTools button.toolDelete:hover:not(:disabled){border-color:rgba(255,107,120,.2);background:var(--red-soft);color:#ffb5bc}
-      .blockBody{padding:12px 12px 13px 14px;background:rgba(0,0,0,.08)}
+      .toolLabel{display:none}
+      .blockCard.just-added{border-color:var(--accent);outline:1px solid rgba(91,140,255,.45);outline-offset:0}
+      .addBlockEnd{display:block;width:100%;min-height:44px;margin-top:8px;border:1px dashed var(--line-strong);background:transparent;color:var(--text-soft);font-size:11px}
+      .addBlockEnd:hover:not(:disabled){border-color:var(--accent);background:var(--accent-soft);color:var(--text)}
+      .blockBody{padding:12px 12px 13px 14px;background:var(--panel)}
       .blockBody>.cardTitle{margin:14px 0 8px;padding-top:11px;border-top:1px solid var(--line);font-size:10px;color:var(--text-soft)}
       .blockCard.collapsed .blockHead{border-bottom:0}
       .blockCard.collapsed .blockContent{display:none}
-      .childArea{position:relative;margin:0 11px 11px 24px;padding:8px;border:1px solid rgba(255,255,255,.08);border-radius:11px;background:rgba(0,0,0,.12)}
+      .childArea{position:relative;margin:0 10px 10px 22px;padding:6px 8px 8px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--panel)}
       .childArea::before{content:'';position:absolute;top:-8px;bottom:8px;left:-13px;width:1px;background:rgba(255,255,255,.13)}
-      .childLabel{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px;padding:1px 2px 4px;color:var(--muted);font-size:9px;font-weight:740}
-      .childLabel button{min-height:30px;height:30px;padding:0 9px;border-color:transparent;background:transparent;color:#bfc6ff;font-size:9px}
-      .progressBadge{display:inline-flex;min-width:44px;justify-content:center;padding:3px 7px;border:1px solid rgba(70,212,149,.18);border-radius:999px;background:var(--green-soft);color:#a6edc8;font-size:8.5px;white-space:nowrap}
-      .validationBadge{display:inline-flex;min-width:44px;justify-content:center;padding:3px 7px;border:1px solid rgba(240,182,92,.24);border-radius:999px;background:var(--amber-soft);color:#f2d29d;font-size:8.5px;white-space:nowrap}
+      .childLabel{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px;padding:1px 2px 4px;color:var(--muted);font-size:9px;font-weight:600;letter-spacing:.04em}
+      .childLabel button{min-height:30px;height:30px;padding:0 9px;border-color:transparent;background:transparent;color:#b5cbff;font-size:9px}
+      .progressBadge{display:inline-flex;min-width:44px;justify-content:center;padding:3px 7px;font-family:var(--mono);border:1px solid rgba(70,212,149,.18);border-radius:2px;background:var(--green-soft);color:#a6edc8;font-size:8.5px;white-space:nowrap}
+      .validationBadge{display:inline-flex;min-width:44px;justify-content:center;padding:3px 7px;border:1px solid rgba(240,182,92,.24);border-radius:2px;background:var(--amber-soft);color:#f2d29d;font-size:8.5px;white-space:nowrap}
       .validationBadge.error{border-color:rgba(255,107,120,.24);background:var(--red-soft);color:#ffc0c6}
 
       #runBar{
         position:sticky;z-index:6;bottom:0;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:8px;
         margin:0 -16px;padding:12px 34px calc(12px + env(safe-area-inset-bottom));
-        border-top:1px solid rgba(255,255,255,.08);background:#0e1016
+        border-top:1px solid var(--line);background:var(--panel-deep)
       }
-      #runBar button{min-height:46px;font-size:12px;white-space:nowrap}
-      #runWorkflow{border-color:rgba(70,212,149,.34);background:linear-gradient(180deg,#54dda1 0%,#35bf82 100%);color:#071d13}
-      #runWorkflow:hover:not(:disabled){background:linear-gradient(180deg,#62e4aa 0%,#3dc98a 100%)}
+      #runBar button{min-height:46px;font-size:12px;letter-spacing:.06em;white-space:nowrap}
+      #runWorkflow{border-color:#3fcf8b;background:#2fb873;color:#04140b}
+      #runWorkflow:hover:not(:disabled){border-color:#5adb9e;background:#38c47f}
       #stopWorkflow{border-color:rgba(255,107,120,.2);background:var(--red-soft);color:#ffc0c6}
       .cardHeaderAside{display:flex;flex:0 0 auto;align-items:center;gap:6px;min-width:0}
       .issuePill{
-        min-height:26px;height:26px;padding:0 10px;border-color:rgba(255,107,120,.32);border-radius:999px;
+        min-height:26px;height:26px;padding:0 10px;border-color:rgba(255,107,120,.32);border-radius:2px;
         background:var(--red-soft);color:#ffc0c6;font-size:9.5px;white-space:nowrap
       }
       .issuePill[data-tone=warning]{border-color:rgba(240,182,92,.32);background:var(--amber-soft);color:#f2d29d}
       .issuePill[hidden]{display:none}
 
       #legacyActionList{display:grid;gap:9px;padding-bottom:16px}
-      .legacyRow{padding:12px;border:1px solid var(--line);border-radius:13px;background:rgba(255,255,255,.025)}
-      .legacyRow.selected{border-color:rgba(124,140,255,.42);box-shadow:0 0 0 2px rgba(124,140,255,.08)}
+      .legacyRow{padding:12px;border:1px solid var(--line);border-radius:3px;background:rgba(255,255,255,.025)}
+      .legacyRow.selected{border-color:rgba(91,140,255,.42);box-shadow:0 0 0 2px rgba(91,140,255,.08)}
       .legacyHead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;padding-bottom:9px;border-bottom:1px solid rgba(255,255,255,.06)}
       .legacySelect{min-height:36px;height:36px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 8px;border-color:transparent;background:transparent;color:var(--text-soft);font-size:11px;text-align:left}
-      .legacySelect[aria-pressed=true]{background:var(--accent-soft);color:#dfe3ff}
+      .legacySelect[aria-pressed=true]{background:var(--accent-soft);color:#e6edff}
       .legacyTools{display:flex;gap:3px}
       .legacyTools button{min-width:34px;width:auto;min-height:34px;height:34px;padding:0 8px;border-color:transparent;background:transparent;color:var(--muted);font-size:9.5px}
 
@@ -1017,13 +1042,13 @@
       #recordToolbar{
         position:fixed;z-index:230;top:max(16px,calc(env(safe-area-inset-top) + 8px));left:50%;transform:translateX(-50%);
         width:min(520px,calc(100dvw - 24px));display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;
-        gap:7px;padding:8px;border:1px solid rgba(255,107,120,.36);border-radius:15px;background:rgba(18,20,27,.98);
+        gap:7px;padding:8px;border:1px solid rgba(255,107,120,.36);border-radius:3px;background:rgba(18,20,27,.98);
         box-shadow:0 16px 44px rgba(0,0,0,.45)
       }
       #recordToolbar[hidden]{display:none}
       #recordToolbar button{min-height:38px;height:38px;padding:0 12px;font-size:10px}
       .recordStatus{display:flex;align-items:center;gap:8px;min-width:0;padding-left:5px;color:var(--text-soft);font-size:10.5px;font-weight:700}
-      .recordStatus strong{display:inline-flex;min-width:36px;justify-content:center;padding:3px 6px;border-radius:999px;background:var(--red-soft);color:#ffc0c6;font-size:9px}
+      .recordStatus strong{display:inline-flex;min-width:36px;justify-content:center;padding:3px 6px;border-radius:2px;background:var(--red-soft);color:#ffc0c6;font-size:9px}
       .recordPulse{flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:var(--red);box-shadow:0 0 0 4px rgba(255,107,120,.12);animation:statusPulse 1.3s ease-in-out infinite}
 
       :host(.element-picking) #dock,
@@ -1033,7 +1058,7 @@
       #elementPickerToolbar{
         position:fixed;z-index:250;top:max(16px,calc(env(safe-area-inset-top) + 8px));left:50%;transform:translateX(-50%);
         width:min(620px,calc(100dvw - 24px));display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
-        gap:8px;padding:9px;border:1px solid rgba(102,184,255,.42);border-radius:15px;background:rgba(18,20,27,.98);
+        gap:8px;padding:9px;border:1px solid rgba(102,184,255,.42);border-radius:3px;background:rgba(18,20,27,.98);
         box-shadow:0 16px 44px rgba(0,0,0,.45)
       }
       #elementPickerToolbar[hidden]{display:none}
@@ -1046,7 +1071,7 @@
 
       #toast{
         position:fixed;z-index:260;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translate(-50%,12px);
-        visibility:hidden;max-width:calc(100vw - 24px);padding:11px 15px;border:1px solid var(--line-strong);border-radius:12px;
+        visibility:hidden;max-width:calc(100vw - 24px);padding:11px 15px;border:1px solid var(--line-strong);border-radius:3px;
         color:#fff;background:rgba(18,20,27,.98);font-size:11px;line-height:1.4;opacity:0;
         box-shadow:0 14px 38px rgba(0,0,0,.42);transition:opacity .18s ease,transform .18s ease,visibility .18s
       }
@@ -1056,7 +1081,7 @@
       .logEntry:last-child{border-bottom:0}
       .logEntry.error{color:#ffc0c6}.logEntry.success{color:#a6edc8}.logEntry.warn{color:#f2d29d}
       .logTime{color:var(--muted);font-variant-numeric:tabular-nums}
-      .errorBox{display:none;margin-bottom:12px;padding:12px;border:1px solid rgba(255,107,120,.36);border-radius:13px;background:var(--red-soft);color:#ffc8cd;font-size:10.5px;line-height:1.55}
+      .errorBox{display:none;margin-bottom:12px;padding:12px;border:1px solid rgba(255,107,120,.36);border-radius:3px;background:var(--red-soft);color:#ffc8cd;font-size:10.5px;line-height:1.55}
       .errorBox.show{display:block}
       .errorBox.conflictBox{border-color:rgba(240,182,92,.38);background:var(--amber-soft);color:#f2d29d}
       .conflictBox strong{display:block;color:#ffe0ab;font-size:11px}
@@ -1078,7 +1103,7 @@
          400px phone, which is exactly how the controls used to end up bigger than the
          surface holding them. */
       @media(max-width:620px){
-        #browserBar{top:max(3px,env(safe-area-inset-top));width:calc(100dvw - 8px);grid-template-columns:40px 40px 40px minmax(70px,1fr) 54px 40px;gap:3px;padding:3px;border-radius:12px}
+        #browserBar{top:max(3px,env(safe-area-inset-top));width:calc(100dvw - 8px);grid-template-columns:40px 40px 40px minmax(70px,1fr) 54px 40px;gap:3px;padding:3px;border-radius:3px}
         #browserBar button,#browserBar input{height:40px;min-height:40px}
         #browserBar input{padding:4px 8px;font-size:16px}
         #loadUrl{font-size:10px}
@@ -1105,8 +1130,16 @@
       #dock.d-md .paletteControls{grid-template-columns:1fr}
       #dock.d-md .paletteFilters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
       #dock.d-md .paletteFilter{padding:0 5px}
-      #dock.d-md .blockHead{grid-template-columns:38px minmax(0,1fr)}
-      #dock.d-md .blockTools{grid-column:1/-1;flex-wrap:wrap;justify-content:flex-start;padding-left:46px}
+      /* Narrow panels keep every step on one line: the move/copy/delete strip folds behind ⋯
+         and opens as a full-width row of large targets. */
+      #dock.d-md .blockHead{grid-template-columns:30px auto minmax(0,1fr) 36px}
+      #dock.d-md .moreToggle{display:grid}
+      #dock.d-md .blockTools{display:none;grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(40px,1fr));gap:4px;margin:2px -2px 0;padding-top:6px;border-top:1px solid var(--line)}
+      #dock.d-md .blockCard.tools-open .blockTools,#dock.d-md .blockCard:not(.collapsed) .blockTools{display:grid}
+      #dock.d-md .blockCard:not(.collapsed)>.blockHead>.moreToggle{visibility:hidden}
+      #dock.d-md .blockTools button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;width:auto;min-width:0;min-height:46px;height:46px;padding:0 2px}
+      #dock.d-md .toolIcon{font-size:14px;line-height:1}
+      #dock.d-md .toolLabel{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:8.5px;font-weight:600;line-height:1.2}
       #dock.d-md #runBar{margin:0 -13px;padding:12px 32px calc(11px + env(safe-area-inset-bottom))}
 
       #dock.d-sm{font-size:12.5px;--field-height:34px;--field-font:13px;--field-pad:6px 9px;--field-gap:4px;--label-font:9.5px}
@@ -1117,14 +1150,14 @@
       #dock.d-sm #toggleMaximize{font-size:13px}
       #dock.d-sm .title strong{font-size:12px}
       #dock.d-sm .title small{font-size:9.5px}
-      #dock.d-sm #mainTabs{gap:3px;padding:5px 7px}
-      #dock.d-sm .mainTab{height:38px;min-height:38px;font-size:10.5px;gap:5px}
-      #dock.d-sm .mainTab[aria-selected=true]::after{bottom:-5px}
+      #dock.d-sm #mainTabs{padding:0 4px}
+      #dock.d-sm .mainTab{height:42px;min-height:42px;font-size:10.5px;gap:5px}
+      #dock.d-sm .mainTab[aria-selected=true]::after{right:6px;left:6px}
       #dock.d-sm .tabIcon{width:15px;height:15px;font-size:12px}
       #dock.d-sm .page{padding:11px 10px 0}
       /* The tab strip already names the page, so the banner is pure overhead here. */
       #dock.d-sm .pageIntro{display:none}
-      #dock.d-sm .card{margin-bottom:9px;padding:11px;border-radius:12px}
+      #dock.d-sm .card{margin-bottom:9px;padding:11px}
       #dock.d-sm .cardHeader,#dock.d-sm .cardTitle{margin-bottom:9px;font-size:11.5px}
       #dock.d-sm .sectionIcon{width:25px;height:25px;font-size:12px}
       #dock.d-sm .cardHeading strong{font-size:11.5px}
@@ -1140,24 +1173,27 @@
       #dock.d-sm .paletteButton strong{font-size:10px}
       #dock.d-sm .paletteButton small{font-size:8.5px}
       #dock.d-sm .paletteFilter{min-height:34px;height:34px;padding:0 4px;font-size:9px}
-      #dock.d-sm .blockCard{border-radius:11px}
-      #dock.d-sm .blockHead{grid-template-columns:30px minmax(0,1fr);gap:5px;min-height:46px;padding:6px 7px}
-      #dock.d-sm .collapseToggle{width:30px;min-height:34px;height:34px}
-      #dock.d-sm .blockTypeBadge{padding:0 5px;font-size:7.5px}
+      #dock.d-sm .blockCard{border-radius:3px}
+      #dock.d-sm .blockHead{grid-template-columns:28px auto minmax(0,1fr) 36px;gap:6px;min-height:48px;padding:5px 6px}
+      #dock.d-sm .collapseToggle{width:28px;min-height:36px;height:36px}
+      #dock.d-sm .blockTypeBadge{min-height:18px;padding:0 4px;font-size:7.5px}
       #dock.d-sm .blockName strong{font-size:10.5px}
       #dock.d-sm .blockName small{font-size:8.5px}
       #dock.d-sm .blockBody{padding:9px}
-      #dock.d-sm .blockTools{padding-left:35px;gap:2px}
-      #dock.d-sm .blockTools button,#dock.d-sm .legacyTools button{min-width:34px;width:34px;min-height:34px;height:34px}
+      #dock.d-sm .legacyTools button{min-width:34px;width:34px;min-height:34px;height:34px}
+      #dock.d-sm .actionGroup>button{min-height:38px;padding:0 6px;font-size:10px}
+      #dock.d-sm .groupLabel{display:none}
+      #dock.d-sm .fileActions>button:first-of-type{border-left:0;border-radius:var(--radius-sm) 0 0 var(--radius-sm)}
       #dock.d-sm .childArea{margin:0 6px 7px 14px;padding:6px}
-      #dock.d-sm #workflowEditor{padding-bottom:78px}
+      #dock.d-sm #workflowEditor{padding-bottom:24px}
       #dock.d-sm .empty{min-height:92px;padding:20px 12px}
       #dock.d-sm #runBar{margin:0 -10px;padding:9px 30px calc(9px + env(safe-area-inset-bottom))}
       #dock.d-sm #runBar button{min-height:42px;font-size:11px}
       #dock.d-sm .historyActions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
       #dock.d-sm .historyActions::after{display:none}
-      #dock.d-sm .historyActions button{min-width:0;font-size:14px}
-      #dock.d-sm .historyActions .btnLabel{display:none}
+      #dock.d-sm .historyActions button{min-width:0;padding:0 4px;font-size:10px;white-space:nowrap}
+      #dock.d-sm .historyActions .btnLabel{margin-left:3px}
+      #dock.d-xxs .historyActions .btnLabel{display:none}
       #dock.d-sm .logEntry{grid-template-columns:52px 70px minmax(0,1fr);gap:6px;padding:7px 4px;font-size:9.5px}
 
       #dock.d-xs{font-size:11.5px;--field-height:32px;--field-font:12.5px;--field-pad:5px 8px}
@@ -1166,8 +1202,8 @@
       #dock.d-xs #dockGrip::before{inset:10px}
       #dock.d-xs .title strong{font-size:11px}
       #dock.d-xs .title small{font-size:9px;gap:5px}
-      #dock.d-xs #mainTabs{gap:2px;padding:4px 5px}
-      #dock.d-xs .mainTab{height:34px;min-height:34px;gap:3px;padding:0 3px;font-size:9.5px}
+      #dock.d-xs #mainTabs{padding:0 2px}
+      #dock.d-xs .mainTab{height:40px;min-height:40px;gap:3px;padding:0 3px;font-size:9.5px}
       #dock.d-xs .tabIcon{width:13px;height:13px;font-size:11px}
       #dock.d-xs .page{padding:9px 8px 0}
       #dock.d-xs .card{padding:9px}
@@ -1176,8 +1212,7 @@
       #dock.d-xs .toolbar button{min-height:34px;height:34px;padding:0 7px;font-size:9.5px}
       #dock.d-xs .paletteFilters{grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}
       #dock.d-xs .paletteFilter{padding:0 2px;font-size:8.5px}
-      #dock.d-xs .blockTools button,#dock.d-xs .legacyTools button{min-width:32px;width:32px;min-height:32px;height:32px}
-      #dock.d-xs .blockTools{gap:6px;padding-left:0;justify-content:flex-start}
+      #dock.d-xs .legacyTools button{min-width:32px;width:32px;min-height:32px;height:32px}
       #dock.d-xs .errorActions{grid-template-columns:1fr}
       #dock.d-xs #runBar button{min-height:40px}
       #dock.d-xs .logEntry{grid-template-columns:46px 62px minmax(0,1fr);gap:4px;padding:6px 3px;font-size:9px}
@@ -1284,19 +1319,23 @@
             </summary>
             <div class="grid2">
               <label class="field span2"><span>ワークフロー</span><select id="workflowSelect"></select></label>
-              <label class="field span2"><span>表示名</span><input id="workflowName" maxlength="60" autocomplete="off"></label>
+              <div class="field span2"><span id="workflowNameLabel">表示名</span><div class="inputGroup"><input id="workflowName" maxlength="60" autocomplete="off" aria-labelledby="workflowNameLabel"><button id="renameWorkflow" class="secondaryAction">名前を保存</button></div></div>
               <label class="field"><span>実行回数</span><input id="workflowLoopCount" type="number" min="1" max="999999" inputmode="numeric"></label>
               <label class="field"><span>ループ方式</span><select id="workflowLoopMode"><option value="count">指定回数</option><option value="infinite">無限ループ</option></select></label>
             </div>
-            <div class="toolbar workflowActions">
-              <button id="newWorkflow" class="secondaryAction">＋ 新規</button>
-              <button id="renameWorkflow" class="secondaryAction">名前を保存</button>
-              <button id="duplicateWorkflow" class="secondaryAction">複製</button>
-              <button id="deleteWorkflow" class="danger">削除</button>
-              <button id="exportWorkflow" class="ghost">JSON出力</button>
-              <button id="exportAllWorkflows" class="ghost">全フロー出力</button>
-              <button id="importWorkflow" class="ghost">JSON読込</button>
-              <button id="restoreCheckpoint" class="ghost" disabled>復旧ポイント</button>
+            <div class="workflowActions">
+              <div class="actionGroup" role="group" aria-label="ワークフロー操作">
+                <button id="newWorkflow" class="secondaryAction">＋ 新規</button>
+                <button id="duplicateWorkflow" class="secondaryAction">複製</button>
+                <button id="deleteWorkflow" class="danger">削除</button>
+              </div>
+              <div class="actionGroup fileActions" role="group" aria-label="ファイルと復旧">
+                <span class="groupLabel" aria-hidden="true">File</span>
+                <button id="exportWorkflow" class="ghost">JSON出力</button>
+                <button id="exportAllWorkflows" class="ghost">全フロー出力</button>
+                <button id="importWorkflow" class="ghost">JSON読込</button>
+                <button id="restoreCheckpoint" class="ghost" disabled>復旧ポイント</button>
+              </div>
             </div>
           </details>
           <article class="card templateCard">
@@ -1353,8 +1392,8 @@
             <div class="toolbar compactActions historyActions" role="group" aria-label="編集履歴とブロック表示操作">
               <button id="undoWorkflow" class="ghost" title="元に戻す（Ctrl/⌘ + Z）" aria-label="元に戻す" disabled>↶<span class="btnLabel">元に戻す</span></button>
               <button id="redoWorkflow" class="ghost" title="やり直す（Ctrl/⌘ + Shift + Z）" aria-label="やり直す" disabled>↷<span class="btnLabel">やり直す</span></button>
-              <button id="expandAllBlocks" class="ghost" title="すべて展開" aria-label="すべて展開">⊞<span class="btnLabel">すべて展開</span></button>
-              <button id="collapseAllBlocks" class="ghost" title="すべて折りたたむ" aria-label="すべて折りたたむ">⊟<span class="btnLabel">すべて折りたたむ</span></button>
+              <button id="expandAllBlocks" class="ghost" title="すべて展開" aria-label="すべて展開">⊞<span class="btnLabel">全て展開</span></button>
+              <button id="collapseAllBlocks" class="ghost" title="すべて折りたたむ" aria-label="すべて折りたたむ">⊟<span class="btnLabel">全て閉じる</span></button>
             </div>
             <div id="workflowEditor"></div>
           </article>
@@ -1503,7 +1542,12 @@
     handoffResumeId: null,
     handoffResumeAbandoned: false,
     blockProgress: new Map(),
-    collapsed: new Set(),
+    // 「すべて展開／すべて折りたたむ」で選んだ既定の開き方。個別に開閉したブロックだけを
+    // blockToggles に持ち、既定と逆の状態として扱う。既定は再読込後も保持する。
+    blocksOpenByDefault: readUiPrefs().blocksOpenByDefault === true,
+    blockToggles: new Set(),
+    toolsOpenId: null,
+    frameUrlTrail: [],
     legacy: null,
     legacyRunning: null,
     selectedLegacyId: null,
@@ -2430,7 +2474,7 @@
     try {
       state.workflows = migrateWorkflowStore(deepClone(snapshot));
       state.selectedWorkflowId = state.workflows.currentId;
-      state.collapsed.clear();
+      state.blockToggles.clear();
       resetInsertion();
       clearWorkflowError({ restoreFocus: false });
       invalidateWorkflowValidation();
@@ -2509,7 +2553,7 @@
       state.workflows = migrateWorkflowStore(restoreTarget);
       state.selectedWorkflowId = state.workflows.currentId;
     });
-    state.collapsed.clear();
+    state.blockToggles.clear();
     resetInsertion();
     const saved = saveWorkflowStore({ immediate: true });
     renderWorkflowSelect();
@@ -2550,7 +2594,7 @@
       state.selectedWorkflowId = state.workflows.currentId;
       state.workflowUndo.length = 0;
       state.workflowRedo.length = 0;
-      state.collapsed.clear();
+      state.blockToggles.clear();
       resetInsertion();
       invalidateWorkflowValidation();
       state.workflowStorageUpdatedAt = finite(incoming.updatedAt, Date.now());
@@ -2654,14 +2698,46 @@
     return count;
   }
 
+  function readUiPrefs() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(UI_PREFS_KEY) || 'null');
+      return saved && typeof saved === 'object' ? saved : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function writeUiPrefs(patch) {
+    try { localStorage.setItem(UI_PREFS_KEY, JSON.stringify({ ...readUiPrefs(), ...patch })); } catch {}
+  }
+
+  function isBlockOpen(blockId) {
+    return state.blockToggles.has(blockId) !== state.blocksOpenByDefault;
+  }
+
+  function setBlockOpen(blockId, open) {
+    if (Boolean(open) === state.blocksOpenByDefault) state.blockToggles.delete(blockId);
+    else state.blockToggles.add(blockId);
+  }
+
+  // 追加したブロックはライブラリの位置から見えないことが多いので、その場所までスクロールする。
+  function revealBlock(blockId) {
+    requestAnimationFrame(() => {
+      const card = blockCardById(blockId);
+      if (!card) return;
+      const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+      card.scrollIntoView({ behavior, block: 'start' });
+      card.classList.add('just-added');
+      setTimeout(() => card.classList.remove('just-added'), 1600);
+    });
+  }
+
   function setAllBlocksCollapsed(collapsed) {
     const workflow = currentWorkflow();
     if (!workflow || state.running) return;
-    walkBlocks(workflow.blocks, block => {
-      if (collapsed) state.collapsed.add(block.id);
-      else state.collapsed.delete(block.id);
-      return null;
-    });
+    state.blocksOpenByDefault = !collapsed;
+    state.blockToggles.clear();
+    writeUiPrefs({ blocksOpenByDefault: state.blocksOpenByDefault });
     renderWorkflowEditor();
     announce(collapsed ? 'すべてのブロックを折りたたみました' : 'すべてのブロックを展開しました');
   }
@@ -2773,13 +2849,16 @@
       )
     );
     const target = insertionIsCurrent ? state.insertion : { list: workflow.blocks, index: workflow.blocks.length };
+    const block = createBlock(type);
     commitWorkflowMutation('ブロックの追加', () => {
-      target.list.splice(clamp(target.index, 0, target.list.length), 0, createBlock(type));
+      target.list.splice(clamp(target.index, 0, target.list.length), 0, block);
       resetInsertion();
     });
+    setBlockOpen(block.id, true);
     touchWorkflow();
     renderWorkflowEditor();
     toast(`「${blockLabel(type)}」を追加しました`);
+    revealBlock(block.id);
   }
 
   function element(tag, options = {}, children = []) {
@@ -3088,6 +3167,35 @@
     return zone;
   }
 
+  // Reads the settings a step already rendered and keeps the first few as key/value pairs,
+  // so a folded step still says what it will do without each block type needing its own
+  // summary text.
+  function summarizeBlockSettings(body, limit = 4) {
+    const pairs = [];
+    for (const label of body.querySelectorAll('.field')) {
+      if (pairs.length >= limit) break;
+      const control = label.querySelector('input,select,textarea');
+      if (!control) continue;
+      let value;
+      if (control.type === 'checkbox') {
+        if (!control.checked) continue;
+        value = 'ON';
+      } else if (control.tagName === 'SELECT') {
+        value = control.selectedOptions?.[0]?.textContent || control.value;
+      } else {
+        value = control.value;
+      }
+      value = String(value ?? '').trim();
+      if (!value) continue;
+      const key = String(label.querySelector(':scope > span')?.textContent || '')
+        .replace(/[（(][^）)]*[）)]/g, '')
+        .trim();
+      if (!key) continue;
+      pairs.push([key, value.length > 28 ? `${value.slice(0, 27)}…` : value]);
+    }
+    return pairs;
+  }
+
   function focusBlockControl(blockId, action = 'toggle', message = '') {
     requestAnimationFrame(() => {
       const card = blockCardById(blockId);
@@ -3098,7 +3206,7 @@
     });
   }
 
-  function renderBlockList(blocks, host, depth = 0, branchName = 'blocks') {
+  function renderBlockList(blocks, host, depth = 0, branchName = 'blocks', stepPrefix = '') {
     host.append(createDropZone(blocks, 0));
     blocks.forEach((block, index) => {
       const definition = BLOCK_DEFINITIONS[block.type] || { category: 'control', label: block.type, description: '未対応' };
@@ -3107,7 +3215,8 @@
       card.dataset.blockId = block.id;
       card.dataset.depth = String(depth);
       card.setAttribute('role', 'group');
-      card.setAttribute('aria-label', `${index + 1}. ${definition.label}`);
+      const stepLabel = stepPrefix ? `${stepPrefix}.${index + 1}` : String(index + 1).padStart(2, '0');
+      card.setAttribute('aria-label', `${stepPrefix ? stepLabel : index + 1}. ${definition.label}`);
       const validationIssues = state.validationIssues.filter(issue => issue.blockId === block.id);
       const validationError = validationIssues.some(issue => issue.severity === 'error');
       if (validationIssues.length) {
@@ -3117,7 +3226,8 @@
       if (state.running?.currentBlockId === block.id) card.setAttribute('aria-current', 'step');
       card.draggable = !state.running && supportsNativeBlockDrag;
       card.classList.toggle('running', state.running?.currentBlockId === block.id);
-      card.classList.toggle('collapsed', state.collapsed.has(block.id));
+      card.classList.toggle('collapsed', !isBlockOpen(block.id));
+      card.classList.toggle('tools-open', state.toolsOpenId === block.id);
       card.addEventListener('dragstart', event => {
         if (state.running || !supportsNativeBlockDrag || event.target.closest?.('button,input,select,textarea,label')) return event.preventDefault();
         state.dragBlockId = block.id;
@@ -3131,7 +3241,7 @@
         shadow.querySelectorAll('.dropZone.dragOver').forEach(zone => zone.classList.remove('dragOver'));
       });
 
-      const isCollapsed = state.collapsed.has(block.id);
+      const isCollapsed = !isBlockOpen(block.id);
       const collapse = element('button', {
         className: 'collapseToggle',
         text: isCollapsed ? '展開' : '折りたたむ',
@@ -3144,15 +3254,23 @@
         }
       });
       collapse.addEventListener('click', () => {
-        if (state.collapsed.has(block.id)) state.collapsed.delete(block.id); else state.collapsed.add(block.id);
+        setBlockOpen(block.id, !isBlockOpen(block.id));
         renderWorkflowEditor();
-        focusBlockControl(block.id, 'toggle', state.collapsed.has(block.id) ? 'ブロックを折りたたみました' : 'ブロックを展開しました');
+        focusBlockControl(block.id, 'toggle', isBlockOpen(block.id) ? 'ブロックを展開しました' : 'ブロックを折りたたみました');
       });
+      const summary = element('small', { text: definition.description });
       const name = element('div', { className: 'blockName' }, [
         element('span', { className: 'blockTypeBadge', text: CATEGORY_LABELS[definition.category] }),
         element('strong', { text: definition.label }),
-        element('small', { text: definition.description })
+        summary
       ]);
+      // The whole title area is the tap target for opening a step; a 34px chevron alone is
+      // too small a thing to aim at on a phone.
+      name.addEventListener('click', event => {
+        if (event.target.closest?.('button,input,select,textarea,a')) return;
+        collapse.click();
+      });
+      const step = element('span', { className: 'blockStep', text: stepLabel, attrs: { 'aria-hidden': 'true' } });
       const badges = element('div', { className: 'blockBadges' });
       if (validationIssues.length) {
         badges.append(element('span', {
@@ -3165,10 +3283,13 @@
       if (progress) badges.append(element('span', { className: 'progressBadge', text: progress }));
       if (badges.childElementCount) name.append(badges);
       const tools = element('div', { className: 'blockTools' });
-      const tool = (text, title, handler, { action, disabled = false, className = '', restoreFocus = true } = {}) => {
+      const tool = (text, title, handler, { action, label = '', disabled = false, className = '', restoreFocus = true } = {}) => {
         const button = element('button', {
-          text, title, className, dataset: { action }, attrs: { 'aria-label': `${definition.label}：${title}` }
-        });
+          title, className, dataset: { action }, attrs: { 'aria-label': `${definition.label}：${title}` }
+        }, [
+          element('span', { className: 'toolIcon', text, attrs: { 'aria-hidden': 'true' } }),
+          label ? element('span', { className: 'toolLabel', text: label, attrs: { 'aria-hidden': 'true' } }) : null
+        ]);
         button.disabled = Boolean(state.running || disabled);
         button.addEventListener('click', () => {
           const focusId = handler();
@@ -3176,15 +3297,16 @@
         });
         tools.append(button);
       };
-      tool('↑', 'ひとつ上へ移動', () => moveBlockSibling(block.id, -1), { action: 'move-up', disabled: index === 0 });
-      tool('↓', 'ひとつ下へ移動', () => moveBlockSibling(block.id, 1), { action: 'move-down', disabled: index === blocks.length - 1 });
+      tool('↑', 'ひとつ上へ移動', () => moveBlockSibling(block.id, -1), { action: 'move-up', label: '上へ', disabled: index === 0 });
+      tool('↓', 'ひとつ下へ移動', () => moveBlockSibling(block.id, 1), { action: 'move-down', label: '下へ', disabled: index === blocks.length - 1 });
       tool('→', '直前のブロックの内側へ移動', () => indentBlock(block.id), {
-        action: 'indent', disabled: index === 0 || !BLOCK_DEFINITIONS[blocks[index - 1]?.type]?.container
+        action: 'indent', label: '内側へ', disabled: index === 0 || !BLOCK_DEFINITIONS[blocks[index - 1]?.type]?.container
       });
-      tool('←', '親ブロックの外へ移動', () => outdentBlock(block.id), { action: 'outdent', disabled: !findBlockLocation(block.id)?.parent });
+      tool('←', '親ブロックの外へ移動', () => outdentBlock(block.id), { action: 'outdent', label: '外側へ', disabled: !findBlockLocation(block.id)?.parent });
       tool('⧉', 'ブロックを複製', () => {
         const location = findBlockLocation(block.id);
         const copy = cloneBlock(block);
+        if (isBlockOpen(block.id)) setBlockOpen(copy.id, true);
         commitWorkflowMutation('ブロックの複製', () => {
           resetInsertion();
           location.list.splice(location.index + 1, 0, copy);
@@ -3192,13 +3314,13 @@
         touchWorkflow();
         renderWorkflowEditor();
         return copy.id;
-      }, { action: 'duplicate' });
+      }, { action: 'duplicate', label: '複製' });
       tool('＋', 'このブロックの直後へ追加', () => {
         const location = findBlockLocation(block.id);
         setInsertion(location.list, location.index + 1, `「${definition.label}」の直後`);
-      }, { action: 'insert-after', restoreFocus: false });
+      }, { action: 'insert-after', label: '後に追加', restoreFocus: false });
       if (definition.container) tool('↳', '子ブロックを追加', () => setInsertion(block.children, block.children.length, `「${definition.label}」の内側`), {
-        action: 'insert-child', restoreFocus: false
+        action: 'insert-child', label: '子を追加', restoreFocus: false
       });
       tool('×', 'ブロックを削除', () => {
         const location = findBlockLocation(block.id);
@@ -3212,10 +3334,39 @@
           ui.palette.closest('details').open = true;
           requestAnimationFrame(() => ui.paletteSearch.focus());
         }
-      }, { action: 'delete', className: 'toolDelete', restoreFocus: false });
-      const head = element('div', { className: 'blockHead' }, [collapse, name, tools]);
+      }, { action: 'delete', label: '削除', className: 'toolDelete', restoreFocus: false });
+      const more = element('button', {
+        className: 'moreToggle',
+        text: '⋯',
+        title: 'ブロック操作',
+        dataset: { action: 'more' },
+        attrs: { 'aria-label': `${definition.label}：ブロック操作`, 'aria-expanded': String(state.toolsOpenId === block.id) }
+      });
+      more.addEventListener('click', () => {
+        const open = !card.classList.contains('tools-open');
+        shadow.querySelectorAll('.blockCard.tools-open').forEach(other => {
+          other.classList.remove('tools-open');
+          other.querySelector(':scope > .blockHead > .moreToggle')?.setAttribute('aria-expanded', 'false');
+        });
+        card.classList.toggle('tools-open', open);
+        more.setAttribute('aria-expanded', String(open));
+        state.toolsOpenId = open ? block.id : null;
+      });
+      const head = element('div', { className: 'blockHead' }, [collapse, step, name, more, tools]);
       const body = element('div', { className: 'blockBody' });
       renderBlockConfig(block, body);
+      if (isCollapsed) {
+        const digest = summarizeBlockSettings(body);
+        if (digest) {
+          summary.textContent = '';
+          summary.classList.add('blockDigest');
+          digest.forEach(([key, value]) => summary.append(
+            element('span', { className: 'digestKey', text: key }),
+            element('span', { className: 'digestValue', text: value })
+          ));
+          summary.title = digest.map(([key, value]) => `${key}: ${value}`).join(' / ');
+        }
+      }
       if (state.running) body.querySelectorAll('input,select,textarea,button').forEach(control => { control.disabled = true; });
       const content = element('div', { className: 'blockContent', attrs: { id: contentId } }, [body]);
       card.append(head, content);
@@ -3229,7 +3380,7 @@
         childLabel.lastElementChild.disabled = Boolean(state.running);
         childLabel.lastElementChild.addEventListener('click', () => setInsertion(block.children, block.children.length, `「${definition.label}」の内側`));
         childArea.append(childLabel);
-        renderBlockList(block.children, childArea, depth + 1, 'children');
+        renderBlockList(block.children, childArea, depth + 1, 'children', stepPrefix ? stepLabel : String(index + 1));
         content.append(childArea);
       }
       if (definition.elseBranch) {
@@ -3238,7 +3389,7 @@
         elseLabel.lastElementChild.disabled = Boolean(state.running);
         elseLabel.lastElementChild.addEventListener('click', () => setInsertion(block.elseChildren, block.elseChildren.length, '条件不成立側'));
         elseArea.append(elseLabel);
-        renderBlockList(block.elseChildren, elseArea, depth + 1, 'elseChildren');
+        renderBlockList(block.elseChildren, elseArea, depth + 1, 'elseChildren', `${stepPrefix ? stepLabel : String(index + 1)}′`);
         content.append(elseArea);
       }
       host.append(card, createDropZone(blocks, index + 1));
@@ -3262,9 +3413,13 @@
     byId('collapseAllBlocks').disabled = Boolean(state.running || !workflow.blocks.length);
     if (!workflow.blocks.length) {
       workflowEditor.append(element('div', { className: 'empty', text: 'まだブロックがありません。「ブロックライブラリ」またはクイックスタートから追加してください。' }));
-      return;
+    } else {
+      renderBlockList(workflow.blocks, workflowEditor);
     }
-    renderBlockList(workflow.blocks, workflowEditor);
+    const addAtEnd = element('button', { className: 'addBlockEnd', text: '＋ ブロックを追加', type: 'button' });
+    addAtEnd.disabled = Boolean(state.running);
+    addAtEnd.addEventListener('click', () => setInsertion(workflow.blocks, workflow.blocks.length, 'フローの末尾'));
+    workflowEditor.append(addAtEnd);
   }
 
   function renderWorkflowSelect() {
@@ -3492,10 +3647,10 @@
     }
     let location = findBlockLocation(issue.blockId);
     while (location?.parent) {
-      state.collapsed.delete(location.parent.id);
+      setBlockOpen(location.parent.id, true);
       location = findBlockLocation(location.parent.id);
     }
-    state.collapsed.delete(issue.blockId);
+    setBlockOpen(issue.blockId, true);
     renderWorkflowEditor();
     requestAnimationFrame(() => {
       const card = blockCardById(issue.blockId);
@@ -4277,9 +4432,55 @@
       if (!state.running && !state.legacyRunning) setStatus('読込完了・別オリジン');
     }
     if (loadedSameOrigin) {
+      watchFrameUrl(iframe.contentWindow);
       syncBattlePerformanceFrame();
       releaseHostRuntimeOnce();
     }
+  }
+
+  // iframe内で開いたURLの記録。history.back() はタブ全体の履歴をたどるため、iframe側に
+  // 戻り先がないと親ページごと戻ってツールが消える。Navigation API がない環境ではこの記録へ
+  // 戻ることで、親ページの履歴には触れない。
+  const FRAME_URL_TRAIL_LIMIT = 50;
+
+  function recordFrameUrl(href) {
+    const url = String(href || '');
+    if (!url || url === 'about:blank') return;
+    const trail = state.frameUrlTrail;
+    if (trail.at(-1) === url) return;
+    trail.push(url);
+    if (trail.length > FRAME_URL_TRAIL_LIMIT) trail.splice(0, trail.length - FRAME_URL_TRAIL_LIMIT);
+  }
+
+  function watchFrameUrl(win) {
+    try {
+      recordFrameUrl(win.location.href);
+      win.addEventListener('hashchange', () => {
+        try { recordFrameUrl(win.location.href); } catch {}
+      });
+    } catch {}
+  }
+
+  async function navigateFrameBack(signal, timeoutMs) {
+    let navigation = null;
+    try { navigation = frameWindow().navigation || null; } catch {}
+    // Navigation API の履歴はこのiframe自身のものだけなので、親ページを動かさない。ルート移動は
+    // location.replace で行うためiframe側に履歴が残らないことが多く、その場合は記録したURLへ戻る。
+    if (navigation?.canGoBack === true && typeof navigation.back === 'function') {
+      await performFrameOperation(() => {
+        const result = navigation.back();
+        result?.committed?.catch?.(() => {});
+        result?.finished?.catch?.(() => {});
+      }, { signal, timeoutMs, expectedScreen: 'any', requireChange: true });
+      return;
+    }
+    const trail = state.frameUrlTrail;
+    if (trail.at(-1) === currentFrameUrl()) trail.pop();
+    const previous = trail.at(-1);
+    if (!previous) throw new FlowError('iframeに戻れる履歴がありません', 'NO_HISTORY');
+    const before = captureFrameState();
+    await replaceFrame(previous);
+    await waitForFrameReady({ signal, timeoutMs, expectedScreen: 'any', before, requireChange: true });
   }
 
   function bindFrameLoad(frame) {
@@ -6299,7 +6500,7 @@
     const selected = chooseSupporter(result.rows, config.supporterCandidates);
     if (!selected) throw new FlowError('有効なサポーター行または召喚石レベルを取得できません', 'SUPPORTER_NOT_FOUND');
     const next = await runObservedAction(
-      waitSignal => waitForGbfState(['DECK_CONFIRM', 'MAX_ASSIST_ERROR', 'UNCLAIMED_ERROR', 'RAID_FULL_ERROR'], {
+      waitSignal => waitForGbfState(['DECK_CONFIRM', 'MAX_ASSIST_ERROR', 'UNCLAIMED_ERROR', 'RAID_FULL_ERROR', 'UNCLAIMED_LIST', 'BATTLE'], {
         signal: waitSignal,
         timeoutMs: config.timeoutSec * 1000,
         description: 'サポーター選択後待ち',
@@ -6326,7 +6527,7 @@
     const auto = doc.querySelector(SELECTORS.supporterAuto);
     if (!auto || !computedVisible(auto)) throw new FlowError('サポーター自動選択ボタンが表示されていません', 'SUPPORTER_AUTO_MISSING');
     return runObservedAction(
-      waitSignal => waitForGbfState(['DECK_CONFIRM', 'MAX_ASSIST_ERROR', 'UNCLAIMED_ERROR', 'RAID_FULL_ERROR'], {
+      waitSignal => waitForGbfState(['DECK_CONFIRM', 'MAX_ASSIST_ERROR', 'UNCLAIMED_ERROR', 'RAID_FULL_ERROR', 'UNCLAIMED_LIST', 'BATTLE'], {
         signal: waitSignal,
         timeoutMs: config.timeoutSec * 1000,
         description: 'サポーター自動選択後待ち',
@@ -7346,6 +7547,15 @@
           await recoverKnownPopup(next, refreshConfig, context);
           return null;
         }
+        // 編成確認を挟まずに遷移した場合も、救援選択直後と同じ扱いにする。
+        if (next.type === 'UNCLAIMED_LIST') {
+          await confirmAllUnclaimed({ timeoutSec: config.timeoutSec, maxItems: 10000 }, context);
+          return null;
+        }
+        if (next.type === 'BATTLE') {
+          rememberRecentRaidId(context, selected.raidId);
+          return {};
+        }
       }
 
       if (next.type === 'DECK_CONFIRM' || detectScreenState().type === 'DECK_CONFIRM') {
@@ -7471,10 +7681,11 @@
 
   function blockBadgeHost(card) {
     if (!card) return null;
-    let host = card.querySelector('.blockBadges');
+    // 入れ子の子ブロックのバッジを拾わないよう、このカード自身の見出しだけを探す。
+    let host = card.querySelector(':scope > .blockHead .blockBadges');
     if (!host) {
       host = element('div', { className: 'blockBadges' });
-      card.querySelector('.blockName')?.append(host);
+      card.querySelector(':scope > .blockHead .blockName')?.append(host);
     }
     return host;
   }
@@ -7513,7 +7724,7 @@
     if (!card) return;
     let badge = state.runningBadge;
     if (!badge || !badge.isConnected) {
-      badge = card.querySelector('.progressBadge') || element('span', { className: 'progressBadge' });
+      badge = card.querySelector(':scope > .blockHead .progressBadge') || element('span', { className: 'progressBadge' });
       if (!badge.isConnected) blockBadgeHost(card)?.append(badge);
       state.runningBadge = badge;
     }
@@ -7898,7 +8109,7 @@
           break;
         case 'gbfSupporterAuto': {
           const result = await selectSupporterAuto(block.config, blockContext);
-          if (result.type && result.type !== 'DECK_CONFIRM') {
+          if (result.type && !['DECK_CONFIRM', 'BATTLE'].includes(result.type)) {
             if (result.type === 'UNKNOWN_ERROR') assertNoUnknownPopup();
             throw new FlowError(`サポーター自動選択後に${result.type}を検出しました`, 'SUPPORTER_AUTO_ERROR');
           }
@@ -7906,7 +8117,7 @@
         }
         case 'gbfSupporterConditional': {
           const result = await selectSupporterConditional(block.config, blockContext);
-          if (result.next && result.next.type !== 'DECK_CONFIRM') {
+          if (result.next && !['DECK_CONFIRM', 'BATTLE'].includes(result.next.type)) {
             if (result.next.type === 'UNKNOWN_ERROR') assertNoUnknownPopup();
             throw new FlowError(`サポーター選択後に${result.next.type}を検出しました`, 'SUPPORTER_SELECT_ERROR');
           }
@@ -8040,13 +8251,7 @@
           }
           break;
         case 'iframeBack':
-          if (frameWindow().history.length <= 1) throw new FlowError('iframeに戻れる履歴がありません', 'NO_HISTORY');
-          await performFrameOperation(() => frameWindow().history.back(), {
-            signal: context.signal,
-            timeoutMs: block.config.timeoutSec * 1000,
-            expectedScreen: 'any',
-            requireChange: true
-          });
+          await navigateFrameBack(context.signal, block.config.timeoutSec * 1000);
           break;
         case 'iframeRoute': {
           const before = captureFrameState();
@@ -8176,6 +8381,10 @@
               if (context.restartCount > MAX_WORKFLOW_RESTARTS) {
                 throw new FlowError('敵撃破後の自動再開回数が安全上限に達しました', 'WORKFLOW_RESTART_LIMIT');
               }
+              // 敵撃破で先頭へ戻れたのは前進なので、直前の失敗とエラー再試行回数は持ち越さない。
+              // 持ち越すと、何戦も後に同じエラーが1回出ただけで「同じ失敗の連続」と誤判定する。
+              context.lastErrorSignature = '';
+              context.errorRestartCount = 0;
               context.executionState = createWorkflowExecutionState();
               clearPendingAutoAttack('ワークフロー先頭から再開します');
               setRunningBlock(context, null);
@@ -9076,6 +9285,11 @@
     } catch (error) {
       if (action.targetFailureMode === 'skip' && error?.code === 'TIMEOUT') return { skipped: true };
       if (action.targetFailureMode !== 'point') throw error;
+    }
+    // 見つかったが非表示の要素も「押せない対象」として、未検出時と同じ失敗時動作に従う。
+    if (target && !computedVisible(target)) {
+      if (action.targetFailureMode === 'skip') return { skipped: true };
+      if (action.targetFailureMode === 'point' && action.targetMode === 'selector') target = null;
     }
     if (!target && action.targetFailureMode === 'point') {
       const point = legacyPositionWithJitter(action, runSettings);
@@ -10485,7 +10699,8 @@
     runWorkflowValidation({ announceResult: false });
     focusWorkflowValidationIssue();
   });
-  ui.runWorkflow.addEventListener('click', startWorkflow);
+  // 引数は保存済み進行の再開データなので、クリックイベントを渡さない（渡すと無効な進行として何もせず終わる）。
+  ui.runWorkflow.addEventListener('click', () => startWorkflow());
   ui.stopWorkflow.addEventListener('click', () => stopWorkflow());
 
   byId('legacyAddClick').addEventListener('click', () => addLegacyAction('click'));
